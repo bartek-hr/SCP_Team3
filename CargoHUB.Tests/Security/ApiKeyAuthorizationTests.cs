@@ -104,13 +104,19 @@ public sealed class ApiKeyAuthorizationTests : DatabaseTest
     [DataRow("DELETE", "/api/v1/clients/1")]
     public async Task KeyWithoutRightForTheMethodGets403AndChangesNothingAsync(string method, string path)
     {
-        string body = JsonSerializer.Serialize(TestData.CreateClient());
+        Client mutated = TestData.CreateClient(1);
+        mutated.Name = "Mutated Client";
+        mutated.ContactEmail = "mutated@example.com";
+        string body = JsonSerializer.Serialize(mutated);
 
         HttpResponseMessage response = await SendAsync(new HttpMethod(method), path, ReaderKey, body);
 
         Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.AreEqual(string.Empty, await response.Content.ReadAsStringAsync());
         Assert.AreEqual(1, Context.Clients.Count());
+        Client unchanged = Context.Clients.AsNoTracking().Single(client => client.Id == 1);
+        Assert.AreEqual("Test Client", unchanged.Name);
+        Assert.AreEqual("test-client@example.com", unchanged.ContactEmail);
     }
 
     [TestMethod]

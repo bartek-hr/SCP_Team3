@@ -14,27 +14,48 @@ public static class PersonalDataEncryptionExtensions
         await using var scope = services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<CargoHubDbContext>();
 
-        await using IDbContextTransaction transaction = await dbContext.Database.BeginTransactionAsync();
-        DbConnection connection = dbContext.Database.GetDbConnection();
-        DbTransaction dbTransaction = transaction.GetDbTransaction();
+        bool encryptedAny = false;
+        var encryptedTables = new List<(string Table, string[] Columns)>();
 
-        // The columns come from the model, so this follows CargoHubDbContext automatically.
-        foreach (var entityType in dbContext.Model.GetEntityTypes())
+        await using (IDbContextTransaction transaction = await dbContext.Database.BeginTransactionAsync())
         {
-            string[] columns = entityType.GetProperties()
-                .Where(property => ReferenceEquals(property.GetValueConverter(), PersonalDataCipher.Converter))
-                .Select(property => property.GetColumnName())
-                .ToArray();
-            if (columns.Length > 0)
+            DbConnection connection = dbContext.Database.GetDbConnection();
+            DbTransaction dbTransaction = transaction.GetDbTransaction();
+
+            // The columns come from the model, so this follows CargoHubDbContext automatically.
+            foreach (var entityType in dbContext.Model.GetEntityTypes())
             {
-                await EncryptTableAsync(connection, dbTransaction, entityType.GetTableName()!, columns);
+                string[] columns = entityType.GetProperties()
+                    .Where(property => ReferenceEquals(property.GetValueConverter(), PersonalDataCipher.Converter))
+                    .Select(property => property.GetColumnName())
+                    .ToArray();
+                if (columns.Length > 0)
+                {
+                    string table = entityType.GetTableName()!;
+                    encryptedTables.Add((table, columns));
+                    if (await EncryptTableAsync(connection, dbTransaction, table, columns) > 0)
+                    {
+                        encryptedAny = true;
+                    }
+                }
             }
+
+            // Fail fast before /health/ready if the configured key cannot decrypt existing data.
+            foreach ((string table, string[] columns) in encryptedTables)
+            {
+                await VerifyReadableKeyAsync(connection, dbTransaction, table, columns[0]);
+            }
+
+            await transaction.CommitAsync();
         }
 
-        await transaction.CommitAsync();
+        if (encryptedAny)
+        {
+            await ReclaimPlaintextPagesAsync(dbContext);
+        }
     }
 
-    private static async Task EncryptTableAsync(
+    private static async Task<int> EncryptTableAsync(
         DbConnection connection, DbTransaction transaction, string table, string[] columns)
     {
         var rows = new List<(long Id, string[] Values)>();
@@ -43,7 +64,7 @@ public static class PersonalDataEncryptionExtensions
             select.Transaction = transaction;
             select.CommandText =
                 $"SELECT \"id\", {string.Join(", ", columns.Select(column => $"\"{column}\""))} FROM \"{table}\" WHERE " +
-                string.Join(" OR ", columns.Select(column => $"\"{column}\" NOT LIKE '{PersonalDataCipher.Prefix}%'"));
+                string.Join(" OR ", columns.Select(column => $"\"{column}\" NOT GLOB '{PersonalDataCipher.Prefix}*'"));
             await using DbDataReader reader = await select.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
@@ -72,6 +93,54 @@ public static class PersonalDataEncryptionExtensions
             idParameter.Value = id;
             update.Parameters.Add(idParameter);
             await update.ExecuteNonQueryAsync();
+        }
+
+        return rows.Count;
+    }
+
+    private static async Task VerifyReadableKeyAsync(
+        DbConnection connection, DbTransaction transaction, string table, string column)
+    {
+        await using DbCommand select = connection.CreateCommand();
+        select.Transaction = transaction;
+        select.CommandText =
+            $"SELECT \"{column}\" FROM \"{table}\" WHERE \"{column}\" GLOB '{PersonalDataCipher.Prefix}*' LIMIT 1";
+        object? sample = await select.ExecuteScalarAsync();
+        if (sample is string encrypted)
+        {
+            _ = PersonalDataCipher.Decrypt(encrypted);
+        }
+    }
+
+    private static async Task ReclaimPlaintextPagesAsync(CargoHubDbContext dbContext)
+    {
+        DbConnection connection = dbContext.Database.GetDbConnection();
+        bool openedHere = connection.State != System.Data.ConnectionState.Open;
+        if (openedHere)
+        {
+            await dbContext.Database.OpenConnectionAsync();
+        }
+
+        try
+        {
+            await using (DbCommand checkpoint = connection.CreateCommand())
+            {
+                checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                await checkpoint.ExecuteNonQueryAsync();
+            }
+
+            await using (DbCommand vacuum = connection.CreateCommand())
+            {
+                vacuum.CommandText = "VACUUM;";
+                await vacuum.ExecuteNonQueryAsync();
+            }
+        }
+        finally
+        {
+            if (openedHere)
+            {
+                await dbContext.Database.CloseConnectionAsync();
+            }
         }
     }
 }

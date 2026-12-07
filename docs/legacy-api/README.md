@@ -16,16 +16,16 @@ Draait op `http://localhost:3000` (Python 3.10+ nodig vanwege `match`-statements
 
 ## Authenticatie
 
-Elke request heeft een `API_KEY` header nodig (letterlijk die headernaam). Zonder geldige key: **401**. Geldige key maar geen recht op resource+methode: **403**. De keys staan in `legacy/data/user.json`:
+Elke request heeft een `API_KEY` header nodig (letterlijk die headernaam). Zonder geldige key: **401**. Geldige key maar geen recht op resource+methode: **403**. De test-keys voor lokaal gebruik staan in `legacy/data/user.json` (niet in deze gepubliceerde documentatie):
 
-| API key | App | Rechten (samengevat) |
-|---|---|---|
-| `d4s2a0b0a1n4a0l0y7t` | analytics_dashboard | alles alleen GET |
-| `s8m3a9r2t7g1l4a5s0s` | smartglass_reader | GET + PUT op transfers, inventories |
-| `o3r5d4e2r1p6i8c0k0e` | order_picker | GET + PUT op transfers, orders, inventories |
-| `r2e4c6e8i0v3i5n7g9s` | receiving_station | GET + POST/PUT op transfers, items, item_lines/groups/types, suppliers, orders, shipments, inventories |
-| `s1h3i5p7p9i2n4g6s8t` | shipping_station | GET + POST/PUT op transfers, clients, shipments; PUT op orders, inventories |
-| `f4a5c6i7l8i9t0y1m2a3n4a5g6` | facility_management | GET/POST/PUT/**DELETE** op warehouses, locations, item_lines/groups/types, suppliers, clients |
+| App | Rechten (samengevat) |
+|---|---|
+| `analytics_dashboard` | alles alleen GET |
+| `smartglass_reader` | GET + PUT op transfers, inventories |
+| `order_picker` | GET + PUT op transfers, orders, inventories |
+| `receiving_station` | GET + POST/PUT op transfers, items, item_lines/groups/types, suppliers, orders, shipments, inventories |
+| `shipping_station` | GET + POST/PUT op transfers, clients, shipments; PUT op orders, inventories |
+| `facility_management` | GET/POST/PUT/**DELETE** op warehouses, locations, item_lines/groups/types, suppliers, clients |
 
 Let op: **geen enkele key** heeft DELETE-rechten op transfers, items, orders, shipments of inventories. Die DELETE-endpoints bestaan in de code maar zijn in de praktijk altijd 403.
 

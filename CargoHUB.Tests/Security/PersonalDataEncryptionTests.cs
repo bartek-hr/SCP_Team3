@@ -169,6 +169,68 @@ public sealed class PersonalDataEncryptionTests : DatabaseTest
         CollectionAssert.AreEqual(row.Values, ReadRow(context, "Clients", 1).Values);
     }
 
+    [TestMethod]
+    public async Task StartupRejectsWrongKeyOnAlreadyEncryptedDatabaseAsync()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using ServiceProvider services = new ServiceCollection()
+            .AddDbContext<CargoHubDbContext>(options => options.UseSqlite(connection))
+            .BuildServiceProvider();
+        await services.ApplyMigrationsAsync();
+        await services.EncryptPersonalDataAsync();
+
+        PersonalDataCipher.UseKey(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
+        await Assert.ThrowsExceptionAsync<AuthenticationTagMismatchException>(
+            () => services.EncryptPersonalDataAsync());
+    }
+
+    [TestMethod]
+    public async Task BackfillUsesCaseSensitivePrefixCheckAndScrubsPlaintextOnDiskAsync()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"cargohub-enc-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string dbPath = Path.Combine(tempDir, "test.sqlite");
+        string connectionString = $"Data Source={dbPath};Pooling=False";
+
+        try
+        {
+            await using (ServiceProvider services = new ServiceCollection()
+                .AddDbContext<CargoHubDbContext>(options => options.UseSqlite(connectionString))
+                .BuildServiceProvider())
+            {
+                await services.ApplyMigrationsAsync();
+
+                // Insert an uppercase prefix plaintext value to prove GLOB is case-sensitive.
+                await using (AsyncServiceScope seedScope = services.CreateAsyncScope())
+                {
+                    CargoHubDbContext seedContext = seedScope.ServiceProvider.GetRequiredService<CargoHubDbContext>();
+                    await seedContext.Database.ExecuteSqlRawAsync(
+                        "UPDATE \"Clients\" SET \"address\" = 'ENC:V1:NotEncryptedYet-SecretStreet' WHERE \"id\" = 1");
+                }
+
+                await services.EncryptPersonalDataAsync();
+
+                await using AsyncServiceScope readScope = services.CreateAsyncScope();
+                CargoHubDbContext readContext = readScope.ServiceProvider.GetRequiredService<CargoHubDbContext>();
+                Client client = await readContext.Clients.AsNoTracking().SingleAsync(c => c.Id == 1);
+                Assert.AreEqual("ENC:V1:NotEncryptedYet-SecretStreet", client.Address);
+            }
+
+            string rawBytes = System.Text.Encoding.Latin1.GetString(await File.ReadAllBytesAsync(dbPath));
+            StringAssert.DoesNotMatch(rawBytes, new System.Text.RegularExpressions.Regex("NotEncryptedYet-SecretStreet"));
+            StringAssert.DoesNotMatch(rawBytes, new System.Text.RegularExpressions.Regex("heerkenssofia@koninklijke\\.com"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private static void AssertEncrypted(string stored, string column) =>
         Assert.IsTrue(PersonalDataCipher.IsEncrypted(stored), $"Column {column} holds '{stored}'.");
 

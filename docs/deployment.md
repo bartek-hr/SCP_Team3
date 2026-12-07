@@ -32,12 +32,16 @@ The lifecycle controller has the Docker socket because it runs on the trusted ho
 
 Address and contact details of clients and suppliers are stored encrypted (AES-256-GCM). The key is read from the environment variable `CARGOHUB_ENCRYPTION_KEY` and is never committed. Outside `Development` the application refuses to start without it, and `finalversion deploy` stops before building.
 
-Create the key once on the Pi, readable only by root and the account that runs deployments:
+Create the key once on the Pi, readable only by root and the account that runs deployments (create-only so an existing key is never overwritten):
 
 ```bash
-sudo install -m 640 -o root -g finalversion-deploy /dev/null /etc/finalversion/app.env
-echo "CARGOHUB_ENCRYPTION_KEY=$(openssl rand -base64 32)" | sudo tee /etc/finalversion/app.env >/dev/null
+if [ ! -f /etc/finalversion/app.env ]; then
+  sudo install -m 640 -o root -g finalversion-deploy /dev/null /etc/finalversion/app.env
+  echo "CARGOHUB_ENCRYPTION_KEY=$(openssl rand -base64 32)" | sudo tee /etc/finalversion/app.env >/dev/null
+fi
 ```
+
+When upgrading an existing Pi installation before the first encrypted deployment, re-run `sudo ./infra/install.sh <runner-user>`, reload `fv-nginx` (so `underscores_in_headers on` is active), back up the SQLite volume, and stop the previous app container during the one-time encryption cutover.
 
 `finalversion` passes this file to every application container with `--env-file`. Set `FV_APP_ENV_FILE` to use another path.
 

@@ -31,12 +31,13 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore CargoHUB.sln
 
-      # The command exits 0 even when it reports something, so the output is checked.
+      # The command exits 0 even when it reports vulnerabilities, so pipefail + output checks are required.
       - name: Check dependencies for known vulnerabilities
         run: |
+          set -o pipefail
           dotnet list CargoHUB.sln package --vulnerable --include-transitive 2>&1 | tee vulnerable-packages.log
-          if grep -q "has the following vulnerable packages" vulnerable-packages.log; then
-            echo "::error::A dependency has a known vulnerability."
+          if grep -Eq "has the following vulnerable packages|NU1900|error:" vulnerable-packages.log; then
+            echo "::error::A dependency vulnerability or audit error was detected."
             exit 1
           fi
 
