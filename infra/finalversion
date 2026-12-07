@@ -22,6 +22,9 @@ FV_DEV_HOST=${FV_DEV_HOST:-dev.finalversion.dev}
 FV_PREVIEW_DOMAIN=${FV_PREVIEW_DOMAIN:-finalversion.dev}
 FV_IDLE_SECONDS=${FV_IDLE_SECONDS:-1800}
 FV_BUILD_NETWORK=${FV_BUILD_NETWORK:-host}
+# Holds CARGOHUB_ENCRYPTION_KEY for the application containers. It lives only on the
+# server and must be readable by the user that runs deployments.
+FV_APP_ENV_FILE=${FV_APP_ENV_FILE:-/etc/finalversion/app.env}
 STATE_FILE="$FV_STATE_DIR/deployments.json"
 LOCK_FILE="$FV_STATE_DIR/lifecycle.lock"
 COMPOSE_FILE="$FV_SOURCE_DIR/infra/compose.yml"
@@ -185,6 +188,9 @@ wait_healthy() {
 run_deploy() {
   local key=$1 kind=$2 host=$3 sha=$4
   valid_sha "$sha" || fail "commit must be a hexadecimal Git SHA"
+  # Without the key the application refuses to start, so stop before building.
+  grep -q '^CARGOHUB_ENCRYPTION_KEY=.' "$FV_APP_ENV_FILE" 2>/dev/null || \
+    fail "$FV_APP_ENV_FILE must set CARGOHUB_ENCRYPTION_KEY (see docs/deployment.md)"
   valid_host "$host" || fail "invalid hostname"
   [[ $key =~ ^(main|dev|pr-[1-9][0-9]*)$ ]] || fail "invalid deployment name"
 
@@ -201,6 +207,7 @@ run_deploy() {
   docker run --detach --name "$container" --network "$network" \
     --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m \
     --mount "type=volume,src=$volume,dst=/app/data" \
+    --env-file "$FV_APP_ENV_FILE" \
     --cap-drop ALL --security-opt no-new-privileges:true \
     --pids-limit 256 --memory 1g --cpus 1.5 --restart unless-stopped "$image" >/dev/null
   docker network connect "$network" fv-nginx 2>/dev/null || true

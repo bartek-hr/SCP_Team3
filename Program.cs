@@ -2,12 +2,19 @@ using CargoHUB.Access;
 using CargoHUB.Datasource;
 using CargoHUB.Framework;
 using CargoHUB.Logics;
+using CargoHUB.Security;
+using Microsoft.OpenApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.FileProviders;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// The key for personal data comes from the environment and is never stored in the repository.
+PersonalDataCipher.Configure(
+    Environment.GetEnvironmentVariable(PersonalDataCipher.EnvironmentVariable),
+    builder.Environment.IsDevelopment());
 
 var swaggerUiPath = Path.Combine(builder.Environment.ContentRootPath, "swagger-ui");
 var swaggerUiIndexPath = Path.Combine(swaggerUiPath, "index.html");
@@ -26,6 +33,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 
 builder.Services.AddDbContext<CargoHubDbContext>(options =>
     options.UseSqlite(connectionString));
+builder.Services.AddScoped<ApiKeyAccess>();
 builder.Services.AddScoped<ClientAccess>();
 builder.Services.AddScoped<ClientLogic>();
 builder.Services.AddScoped<SupplierAccess>();
@@ -83,6 +91,23 @@ builder.Services.AddOpenApi("v1", options =>
             Title = "CargoHUB WMS",
             Version = "1.0",
         };
+
+        // Gives Swagger and Scalar an Authorize button for the API_KEY header.
+        var scheme = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.ApiKey,
+            In = ParameterLocation.Header,
+            Name = ApiKeyAuthorization.HeaderName,
+            Description = "API key of the calling app.",
+        };
+        doc.Components ??= new OpenApiComponents();
+        doc.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        doc.Components.SecuritySchemes["ApiKey"] = scheme;
+        doc.Security ??= [];
+        doc.Security.Add(new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference("ApiKey", doc)] = [],
+        });
         return Task.CompletedTask;
     });
 });
@@ -97,8 +122,11 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = string.Empty,
 });
 app.UseDocumentationFileServers(documentationPath, apiReferencePath);
+// After CORS, so a browser preflight (which never carries the key) is answered first.
+app.UseApiKeyAuthorization();
 
 await app.Services.ApplyMigrationsAsync();
+await app.Services.EncryptPersonalDataAsync();
 
 app.MapGet("/swagger", () => Results.File(swaggerUiIndexPath, "text/html"))
     .ExcludeFromDescription();

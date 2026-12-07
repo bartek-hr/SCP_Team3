@@ -28,6 +28,25 @@ The lifecycle controller has the Docker socket because it runs on the trusted ho
 3. Install a GitHub self-hosted runner with the `finalversion` label. Restrict the runner group so only this repository's protected branch workflows can use it. The normal test workflow remains GitHub-hosted.
 4. Protect `main` and `dev`: only trusted maintainers may push or edit their workflows. Do not run `pull_request` jobs from forks on this runner. Preview deployment is intentionally a maintainer-only manual dispatch, because building a PR Dockerfile on a Docker-privileged Pi executes that code with host-equivalent power.
 
+## Application secrets
+
+Address and contact details of clients and suppliers are stored encrypted (AES-256-GCM). The key is read from the environment variable `CARGOHUB_ENCRYPTION_KEY` and is never committed. Outside `Development` the application refuses to start without it, and `finalversion deploy` stops before building.
+
+Create the key once on the Pi, readable only by root and the account that runs deployments:
+
+```bash
+sudo install -m 640 -o root -g finalversion-deploy /dev/null /etc/finalversion/app.env
+echo "CARGOHUB_ENCRYPTION_KEY=$(openssl rand -base64 32)" | sudo tee /etc/finalversion/app.env >/dev/null
+```
+
+`finalversion` passes this file to every application container with `--env-file`. Set `FV_APP_ENV_FILE` to use another path.
+
+- Keep a copy of the key somewhere safe. Without it the encrypted columns in the SQLite volumes cannot be read.
+- Do not replace the key while a volume holds data: values written with the old key can no longer be decrypted.
+- On the first start after this change, rows that are still plain text are encrypted. Later starts leave them alone.
+
+API keys are stored as SHA-256 hashes in the `ApiKeys` table. Clients send their key in the `API_KEY` header; `infra/nginx/nginx.conf` sets `underscores_in_headers on` so nginx forwards it.
+
 ## Cloudflare Tunnel setup
 
 Perform these account actions from a PC authenticated to Cloudflare:

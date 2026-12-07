@@ -31,5 +31,14 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore CargoHUB.sln
 
+      # The command exits 0 even when it reports something, so the output is checked.
+      - name: Check dependencies for known vulnerabilities
+        run: |
+          dotnet list CargoHUB.sln package --vulnerable --include-transitive 2>&1 | tee vulnerable-packages.log
+          if grep -q "has the following vulnerable packages" vulnerable-packages.log; then
+            echo "::error::A dependency has a known vulnerability."
+            exit 1
+          fi
+
       - name: Run tests
         run: dotnet test CargoHUB.sln --configuration Release --no-restore --logger "console;verbosity=normal"

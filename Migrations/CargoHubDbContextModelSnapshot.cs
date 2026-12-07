@@ -15,7 +15,61 @@ namespace CargoHUB.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+
+            modelBuilder.Entity("CargoHUB.Models.ApiKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("App")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("app");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("key_hash");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
+                    b.ToTable("ApiKeys", (string)null);
+                });
+
+            modelBuilder.Entity("CargoHUB.Models.ApiKeyPermission", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<int>("ApiKeyId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("api_key_id");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("method");
+
+                    b.Property<string>("Resource")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("resource");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApiKeyId", "Resource", "Method")
+                        .IsUnique();
+
+                    b.ToTable("ApiKeyPermissions", (string)null);
+                });
 
             modelBuilder.Entity("CargoHUB.Models.Client", b =>
                 {
@@ -469,7 +523,8 @@ namespace CargoHUB.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
-                        .HasColumnName("id");
+                        .HasColumnName("id")
+                        .HasJsonPropertyName("id");
 
                     b.Property<int>("Amount")
                         .HasColumnType("INTEGER")
@@ -483,7 +538,8 @@ namespace CargoHUB.Migrations
 
                     b.Property<int>("OrderId")
                         .HasColumnType("INTEGER")
-                        .HasColumnName("order_id");
+                        .HasColumnName("order_id")
+                        .HasJsonPropertyName("order_id");
 
                     b.Property<decimal?>("UnitPrice")
                         .HasColumnType("TEXT")
@@ -574,7 +630,8 @@ namespace CargoHUB.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
-                        .HasColumnName("id");
+                        .HasColumnName("id")
+                        .HasJsonPropertyName("id");
 
                     b.Property<int>("Amount")
                         .HasColumnType("INTEGER")
@@ -588,7 +645,8 @@ namespace CargoHUB.Migrations
 
                     b.Property<int>("ShipmentId")
                         .HasColumnType("INTEGER")
-                        .HasColumnName("shipment_id");
+                        .HasColumnName("shipment_id")
+                        .HasJsonPropertyName("shipment_id");
 
                     b.HasKey("Id");
 
@@ -845,6 +903,15 @@ namespace CargoHUB.Migrations
                     b.ToTable("Warehouses", (string)null);
                 });
 
+            modelBuilder.Entity("CargoHUB.Models.ApiKeyPermission", b =>
+                {
+                    b.HasOne("CargoHUB.Models.ApiKey", null)
+                        .WithMany("Permissions")
+                        .HasForeignKey("ApiKeyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CargoHUB.Models.Item", b =>
                 {
                     b.HasOne("CargoHUB.Models.ItemGroup", null)
@@ -909,6 +976,11 @@ namespace CargoHUB.Migrations
                         .HasForeignKey("TransferId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("CargoHUB.Models.ApiKey", b =>
+                {
+                    b.Navigation("Permissions");
                 });
 
             modelBuilder.Entity("CargoHUB.Models.Order", b =>
