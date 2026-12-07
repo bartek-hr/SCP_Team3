@@ -12,11 +12,11 @@
 
     <ItemGroup>
       <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.11" />
-      <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.*">
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         <PrivateAssets>all</PrivateAssets>
       </PackageReference>
-      <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.*" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
       <PackageReference Include="Scalar.AspNetCore" Version="2.17.2" />
     </ItemGroup>
 
@@ -28,8 +28,9 @@
     <ItemGroup>
       <Content Include="swagger-ui\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
       <Content Update="docfx\_site\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-      <!-- Seed data for the migrations. Shown under Solution Items > legacy > data. -->
-      <EmbeddedResource Include="legacy\data\*.json" LogicalName="CargoHUB.LegacyData.%(Filename)Json" Visible="false" />
+      <!-- Seed data for the migrations. Shown under Solution Items > legacy > data.
+           user.json holds the legacy API keys in plain text and must not ship in the assembly. -->
+      <EmbeddedResource Include="legacy\data\*.json" Exclude="legacy\data\user.json" LogicalName="CargoHUB.LegacyData.%(Filename)Json" Visible="false" />
     </ItemGroup>
 
 </Project>

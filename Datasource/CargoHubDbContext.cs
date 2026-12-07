@@ -1,4 +1,5 @@
 using CargoHUB.Models;
+using CargoHUB.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace CargoHUB.Datasource;
@@ -25,9 +26,36 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
     public DbSet<ItemGroup> ItemGroups => Set<ItemGroup>();
     public DbSet<Item> Items => Set<Item>();
 
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<ApiKey>(entity =>
+        {
+            entity.ToTable("ApiKeys");
+            entity.HasKey(apiKey => apiKey.Id);
+            entity.HasIndex(apiKey => apiKey.KeyHash).IsUnique();
+            entity.Property(apiKey => apiKey.Id).HasColumnName("id");
+            entity.Property(apiKey => apiKey.App).HasColumnName("app").IsRequired();
+            entity.Property(apiKey => apiKey.KeyHash).HasColumnName("key_hash").IsRequired();
+            entity.HasMany(apiKey => apiKey.Permissions)
+                .WithOne()
+                .HasForeignKey(permission => permission.ApiKeyId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ApiKeyPermission>(entity =>
+        {
+            entity.ToTable("ApiKeyPermissions");
+            entity.HasKey(permission => permission.Id);
+            entity.HasIndex(permission => new { permission.ApiKeyId, permission.Resource, permission.Method }).IsUnique();
+            entity.Property(permission => permission.Id).HasColumnName("id");
+            entity.Property(permission => permission.ApiKeyId).HasColumnName("api_key_id");
+            entity.Property(permission => permission.Resource).HasColumnName("resource").IsRequired();
+            entity.Property(permission => permission.Method).HasColumnName("method").IsRequired();
+        });
 
         modelBuilder.Entity<Order>(entity =>
         {
@@ -92,20 +120,22 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
             entity.Property(item => item.Amount).HasColumnName("amount");
         });
 
+        // Address and contact details of clients and suppliers are personal data and are
+        // stored encrypted. Name, city, province and country stay readable.
         modelBuilder.Entity<Client>(entity =>
         {
             entity.ToTable("Clients");
             entity.HasKey(client => client.Id);
             entity.Property(client => client.Id).HasColumnName("id");
             entity.Property(client => client.Name).HasColumnName("name").IsRequired();
-            entity.Property(client => client.Address).HasColumnName("address").IsRequired();
+            entity.Property(client => client.Address).HasColumnName("address").HasConversion(PersonalDataCipher.Converter).IsRequired();
             entity.Property(client => client.City).HasColumnName("city").IsRequired();
-            entity.Property(client => client.ZipCode).HasColumnName("zip_code").IsRequired();
+            entity.Property(client => client.ZipCode).HasColumnName("zip_code").HasConversion(PersonalDataCipher.Converter).IsRequired();
             entity.Property(client => client.Province).HasColumnName("province").IsRequired();
             entity.Property(client => client.Country).HasColumnName("country").IsRequired();
-            entity.Property(client => client.ContactName).HasColumnName("contact_name").IsRequired();
-            entity.Property(client => client.ContactPhone).HasColumnName("contact_phone").IsRequired();
-            entity.Property(client => client.ContactEmail).HasColumnName("contact_email").IsRequired();
+            entity.Property(client => client.ContactName).HasColumnName("contact_name").HasConversion(PersonalDataCipher.Converter).IsRequired();
+            entity.Property(client => client.ContactPhone).HasColumnName("contact_phone").HasConversion(PersonalDataCipher.Converter).IsRequired();
+            entity.Property(client => client.ContactEmail).HasColumnName("contact_email").HasConversion(PersonalDataCipher.Converter).IsRequired();
             entity.Property(client => client.CreatedAt).HasColumnName("created_at").IsRequired();
             entity.Property(client => client.UpdatedAt).HasColumnName("updated_at").IsRequired();
         });
@@ -117,13 +147,13 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
             entity.Property(supplier => supplier.Id).HasColumnName("id");
             entity.Property(supplier => supplier.Code).HasColumnName("code").IsRequired();
             entity.Property(supplier => supplier.Name).HasColumnName("name").IsRequired();
-            entity.Property(supplier => supplier.Address).HasColumnName("address").IsRequired();
+            entity.Property(supplier => supplier.Address).HasColumnName("address").HasConversion(PersonalDataCipher.Converter).IsRequired();
             entity.Property(supplier => supplier.City).HasColumnName("city").IsRequired();
-            entity.Property(supplier => supplier.ZipCode).HasColumnName("zip_code").IsRequired();
+            entity.Property(supplier => supplier.ZipCode).HasColumnName("zip_code").HasConversion(PersonalDataCipher.Converter).IsRequired();
             entity.Property(supplier => supplier.Province).HasColumnName("province").IsRequired();
             entity.Property(supplier => supplier.Country).HasColumnName("country").IsRequired();
-            entity.Property(supplier => supplier.ContactName).HasColumnName("contact_name").IsRequired();
-            entity.Property(supplier => supplier.PhoneNumber).HasColumnName("phone_number").IsRequired();
+            entity.Property(supplier => supplier.ContactName).HasColumnName("contact_name").HasConversion(PersonalDataCipher.Converter).IsRequired();
+            entity.Property(supplier => supplier.PhoneNumber).HasColumnName("phone_number").HasConversion(PersonalDataCipher.Converter).IsRequired();
             entity.Property(supplier => supplier.Reference).HasColumnName("reference").IsRequired();
             entity.Property(supplier => supplier.CreatedAt).HasColumnName("created_at").IsRequired();
             entity.Property(supplier => supplier.UpdatedAt).HasColumnName("updated_at").IsRequired();
