@@ -132,6 +132,32 @@ internal static class TestData
         UpdatedAt = UpdatedAt,
     };
 
+    public static ItemType CreateItemType(int id = 0, string name = "Single") => new()
+    {
+        Id = id,
+        Name = name,
+        Description = "Test item type",
+        CreatedAt = CreatedAt,
+        UpdatedAt = UpdatedAt,
+    };
+
+    public static Supplier CreateSupplier(int id = 0, string name = "Test Supplier") => new()
+    {
+        Id = id,
+        Code = "SUP-TEST",
+        Name = name,
+        Address = "Leverancierstraat 1",
+        City = "Rotterdam",
+        ZipCode = "3011 AB",
+        Province = "Zuid-Holland",
+        Country = "Netherlands",
+        ContactName = "Test Leverancier",
+        PhoneNumber = "(010) 1112233",
+        Reference = "SUP-REF",
+        CreatedAt = CreatedAt,
+        UpdatedAt = UpdatedAt,
+    };
+
     public static Item CreateCatalogItem(int id = 0, int itemLineId = 1, int itemGroupId = 1, string code = "TST-ITEM") => new()
     {
         Id = id,

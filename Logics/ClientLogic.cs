@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using CargoHUB.Access;
 using CargoHUB.Models;
 
@@ -7,10 +6,12 @@ namespace CargoHUB.Logics;
 public sealed class ClientLogic
 {
     private readonly ClientAccess _dataAccess;
+    private readonly OrderDataAccess _orderAccess;
 
-    public ClientLogic(ClientAccess dataAccess)
+    public ClientLogic(ClientAccess dataAccess, OrderDataAccess orderAccess)
     {
         _dataAccess = dataAccess ?? throw new ArgumentNullException(nameof(dataAccess));
+        _orderAccess = orderAccess ?? throw new ArgumentNullException(nameof(orderAccess));
     }
 
     public IReadOnlyList<Client> GetAll() => _dataAccess.GetAll();
@@ -20,11 +21,7 @@ public sealed class ClientLogic
     public void Add(Client client)
     {
         Validate(client);
-
-        if (client.Id < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(client.Id));
-        }
+        Validation.NotNegative(client.Id, "id");
 
         if (client.Id > 0 && _dataAccess.GetById(client.Id) is not null)
         {
@@ -45,6 +42,7 @@ public sealed class ClientLogic
         }
 
         Validate(client);
+        Validation.MatchesRoute(client.Id, id);
 
         Client? existingClient = _dataAccess.GetById(id);
         if (existingClient is null)
@@ -64,37 +62,27 @@ public sealed class ClientLogic
             throw new ArgumentOutOfRangeException(nameof(id));
         }
 
+        // New in C#: Python removed the client even when orders still pointed to it.
+        if (_orderAccess.AnyForClient(id))
+        {
+            throw new InvalidOperationException($"Client {id} is still used by orders.");
+        }
+
         _dataAccess.Remove(id);
     }
 
     private static void Validate(Client client)
     {
         ArgumentNullException.ThrowIfNull(client);
-
-        (string, string)[] requiredFields = new[]
-        {
-            (client.Name, nameof(client.Name)),
-            (client.Address, nameof(client.Address)),
-            (client.City, nameof(client.City)),
-            (client.ZipCode, nameof(client.ZipCode)),
-            (client.Province, nameof(client.Province)),
-            (client.Country, nameof(client.Country)),
-            (client.ContactName, nameof(client.ContactName)),
-            (client.ContactPhone, nameof(client.ContactPhone)),
-            (client.ContactEmail, nameof(client.ContactEmail)),
-        };
-
-        foreach ((string? value, string? name) in requiredFields)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                throw new ArgumentException($"{name} is required.", name);
-            }
-        }
-
-        if (!new EmailAddressAttribute().IsValid(client.ContactEmail))
-        {
-            throw new ArgumentException("ContactEmail must be a valid email address.", nameof(client.ContactEmail));
-        }
+        Validation.Required(client.Name, "name");
+        Validation.Required(client.Address, "address");
+        Validation.Required(client.City, "city");
+        Validation.Required(client.ZipCode, "zip_code");
+        Validation.Required(client.Province, "province");
+        Validation.Required(client.Country, "country");
+        Validation.Required(client.ContactName, "contact_name");
+        Validation.Required(client.ContactPhone, "contact_phone");
+        Validation.Required(client.ContactEmail, "contact_email");
+        Validation.Email(client.ContactEmail, "contact_email");
     }
 }

@@ -2,8 +2,10 @@
 
 Deze afspraken horen bij #84. Ze gelden voor de V1-endpoints van voorraad,
 magazijnen, locaties, orders, zendingen, transfers en hun artikelen. #84 bouwt
-voort op #73 (klanten en artikelcatalogus). Die issue gebruikt dezelfde
-foutaanpak, zodat de hele API op dezelfde manier fouten meldt.
+voort op #73 (klanten en artikelcatalogus, zie
+[Validatie voor klanten en artikelcatalogus](validatie-klanten-catalogus.md)).
+Die issue gebruikt dezelfde foutaanpak, zodat de hele API op dezelfde manier
+fouten meldt.
 
 ## Foutaanpak
 
@@ -116,13 +118,10 @@ aantallen of `amount` ≤ 0, geen `request_date` vóór `order_date`, geen
 transfer naar dezelfde locatie en geen dubbele artikelen. Het herstelrapport
 van #74 gebruikt dezelfde verwijzingsregels.
 
-**Let op:** de migraties importeren de artikelcatalogus (`Items`, `ItemLines`,
-`ItemGroups`) nog niet. In een database die met de huidige migraties is
-opgebouwd zijn die tabellen leeg, terwijl voorraad, orders, zendingen en
-transfers wel naar 600 legacy-artikelen verwijzen. Tot de artikelen ook worden
-geïmporteerd, weigert de API elke wijziging met een `item_id` met
-`item_id … does not exist.`. Klanten, magazijnen, locaties, orders en
-zendingen zijn wel geïmporteerd, dus die verwijzingen werken.
+De migratie `ItemCatalogImport` importeert de artikelcatalogus (`Items`,
+`ItemLines`, `ItemGroups`). Daardoor bestaan de 600 legacy-artikelen waar
+voorraad, orders, zendingen en transfers naar verwijzen ook echt, en werkt de
+controle op `item_id` in een database die met de migraties is opgebouwd.
 
 ## Tests
 

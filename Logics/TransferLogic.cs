@@ -79,7 +79,7 @@ public sealed class TransferLogic(TransferAccess transferAccess, LocationAccess 
         // Null means the items were not sent; an update then keeps the stored items.
         if (transfer.Items is not null)
         {
-            Validation.Items(transfer.Items, item => item.ItemId, item => item.Amount, id => itemAccess.GetById(id) is not null);
+            Validation.Items(transfer.Items, item => item.ItemId, item => item.Amount, itemAccess.GetExistingIds);
         }
     }
 }

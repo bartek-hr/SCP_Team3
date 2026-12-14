@@ -113,7 +113,7 @@ public sealed class OrderLogic(
 
     private void ValidateItems(IReadOnlyList<OrderItem> items)
     {
-        Validation.Items(items, item => item.ItemId, item => item.Amount, id => itemAccess.GetById(id) is not null);
+        Validation.Items(items, item => item.ItemId, item => item.Amount, itemAccess.GetExistingIds);
         for (int index = 0; index < items.Count; index++)
             Validation.NotNegative(items[index].UnitPrice, $"items[{index}].unit_price");
     }

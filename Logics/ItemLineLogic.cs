@@ -16,10 +16,7 @@ public sealed class ItemLineLogic(ItemLineAccess itemLineAccess, ItemAccess item
     public void Add(ItemLine itemLine)
     {
         Validate(itemLine);
-        if (itemLine.Id < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(itemLine.Id));
-        }
+        Validation.NotNegative(itemLine.Id, "id");
 
         if (itemLine.Id > 0 && GetById(itemLine.Id) is not null)
         {
@@ -45,6 +42,7 @@ public sealed class ItemLineLogic(ItemLineAccess itemLineAccess, ItemAccess item
         }
 
         Validate(itemLine);
+        Validation.MatchesRoute(itemLine.Id, id);
         itemLine.UpdatedAt = DateTime.UtcNow;
         return itemLineAccess.Update(id, itemLine);
     }
@@ -76,9 +74,6 @@ public sealed class ItemLineLogic(ItemLineAccess itemLineAccess, ItemAccess item
     {
         ArgumentNullException.ThrowIfNull(itemLine);
 
-        if (string.IsNullOrWhiteSpace(itemLine.Name))
-        {
-            throw new ArgumentException("Name is required.", nameof(itemLine));
-        }
+        Validation.Required(itemLine.Name, "name");
     }
 }

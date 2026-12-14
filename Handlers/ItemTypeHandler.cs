@@ -41,19 +41,7 @@ public sealed class ItemTypeHandler(ItemTypeLogic logic)
     [Describe("Creates an item type.", Tags = ["ItemTypes"], SuccessStatus = 201)]
     public Response Add(Request<ItemType> request)
     {
-        try
-        {
-            logic.Add(request.Data);
-            return Response.Status(201);
-        }
-        catch (ArgumentException)
-        {
-            return Response.BadRequest();
-        }
-        catch (InvalidOperationException)
-        {
-            return Response.Conflict();
-        }
+        return WriteResponse.Save(() => logic.Add(request.Data), StatusCodes.Status201Created);
     }
 
     [Put("/item_types/{id}")]
@@ -65,14 +53,7 @@ public sealed class ItemTypeHandler(ItemTypeLogic logic)
             return Response.BadRequest();
         }
 
-        try
-        {
-            return logic.Update(id, request.Data) ? Response.Ok() : Response.NotFound();
-        }
-        catch (ArgumentException)
-        {
-            return Response.BadRequest();
-        }
+        return WriteResponse.Save(() => logic.Update(id, request.Data), StatusCodes.Status200OK);
     }
 
     [Delete("/item_types/{id}")]
@@ -84,6 +65,6 @@ public sealed class ItemTypeHandler(ItemTypeLogic logic)
             return Response.BadRequest();
         }
 
-        return logic.Remove(id) ? Response.Ok() : Response.NotFound();
+        return WriteResponse.Save(() => logic.Remove(id), StatusCodes.Status200OK);
     }
 }

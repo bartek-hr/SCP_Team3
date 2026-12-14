@@ -4,7 +4,11 @@
   href: deployment.md
 - name: Requirements
   href: notes/requirements.md
+- name: Validatie klanten en artikelcatalogus
+  href: validatie-klanten-catalogus.md
 - name: Validatie voorraad en logistiek
   href: validatie-voorraad-logistiek.md
+- name: Database-indexen en query-optimalisatie
+  href: performance-indexen.md
 - name: Legacy Python API
   href: legacy-python/api/models/clients.md

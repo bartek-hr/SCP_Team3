@@ -32,7 +32,7 @@ internal static class LegacyJsonImport
             for (int column = 0; column < names.Length; column++)
             {
                 JsonElement value = rows[row].GetProperty(names[column]);
-                if (value.ValueKind == JsonValueKind.Number && names[column] == "unit_price")
+                if (value.ValueKind == JsonValueKind.Number && names[column] is "unit_price" or "unit_weight")
                 {
                     values[row, column] = value.GetDecimal();
                 }

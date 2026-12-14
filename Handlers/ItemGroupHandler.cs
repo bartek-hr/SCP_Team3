@@ -44,19 +44,7 @@ public sealed class ItemGroupHandler(ItemGroupLogic itemGroupLogic, ItemLogic it
     [Describe("Creates an item group.", Tags = ["Item Groups"], OperationId = "createItemGroup", SuccessStatus = StatusCodes.Status201Created)]
     public Response Add(Request<ItemGroup> request)
     {
-        try
-        {
-            itemGroupLogic.Add(request.Data);
-            return Response.Created();
-        }
-        catch (ArgumentException)
-        {
-            return Response.BadRequest();
-        }
-        catch (InvalidOperationException)
-        {
-            return Response.Conflict();
-        }
+        return WriteResponse.Save(() => itemGroupLogic.Add(request.Data), StatusCodes.Status201Created);
     }
 
     [Put("/item_groups/{id}")]
@@ -68,14 +56,7 @@ public sealed class ItemGroupHandler(ItemGroupLogic itemGroupLogic, ItemLogic it
             return Response.BadRequest();
         }
 
-        try
-        {
-            return itemGroupLogic.Update(id, request.Data) ? Response.Ok() : Response.NotFound();
-        }
-        catch (ArgumentException)
-        {
-            return Response.BadRequest();
-        }
+        return WriteResponse.Save(() => itemGroupLogic.Update(id, request.Data), StatusCodes.Status200OK);
     }
 
     [Delete("/item_groups/{id}")]
@@ -91,13 +72,6 @@ public sealed class ItemGroupHandler(ItemGroupLogic itemGroupLogic, ItemLogic it
             return Response.BadRequest();
         }
 
-        try
-        {
-            return itemGroupLogic.Remove(id) ? Response.Ok() : Response.NotFound();
-        }
-        catch (InvalidOperationException)
-        {
-            return Response.Conflict();
-        }
+        return WriteResponse.Save(() => itemGroupLogic.Remove(id), StatusCodes.Status200OK);
     }
 }

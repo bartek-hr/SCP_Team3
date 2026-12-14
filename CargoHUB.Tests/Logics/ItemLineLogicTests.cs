@@ -49,7 +49,7 @@ public sealed class ItemLineLogicTests : DatabaseTest
         Assert.ThrowsException<ArgumentException>(() => Logic.Add(TestData.CreateItemLine(name: " ")));
         Assert.ThrowsException<ArgumentNullException>(() => Logic.Add(null!));
         Assert.ThrowsException<InvalidOperationException>(() => Logic.Add(TestData.CreateItemLine(1)));
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => Logic.Add(TestData.CreateItemLine(-1)));
+        AssertInvalid(() => Logic.Add(TestData.CreateItemLine(-1)), "id cannot be negative.");
         Assert.AreEqual(2, Logic.GetAll().Count);
     }
 
@@ -79,5 +79,13 @@ public sealed class ItemLineLogicTests : DatabaseTest
         Assert.IsNull(Logic.GetById(2));
         Assert.IsFalse(Logic.Remove(2));
         Assert.ThrowsException<ArgumentOutOfRangeException>(() => Logic.Remove(0));
+    }
+
+    [TestMethod]
+    public void InvalidInputNamesTheJsonField()
+    {
+        AssertInvalid(() => Logic.Add(TestData.CreateItemLine(name: " ")), "name is required.");
+        AssertInvalid(() => Logic.Update(1, TestData.CreateItemLine(name: "")), "name is required.");
+        AssertInvalid(() => Logic.Update(1, TestData.CreateItemLine(2)), "id 2 in the body does not match id 1 in the URL.");
     }
 }

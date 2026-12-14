@@ -115,7 +115,12 @@ public sealed class ClientHandlerTests : HandlerTest
         Assert.IsTrue(created.CreatedAt > TestData.UpdatedAt);
         Assert.AreEqual(created.CreatedAt, created.UpdatedAt);
 
-        Client updated = CreateClient(9002);
+        // An id in the body that differs from the URL is refused, like on the other endpoints.
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/clients/{id}", "1", JsonSerializer.Serialize(CreateClient(9002)), "PUT"),
+            400, "id 9002 in the body does not match id 1 in the URL.");
+
+        Client updated = CreateClient();
         updated.Name = "Updated Client";
         updated.CreatedAt = DateTime.UtcNow.AddYears(1);
         updated.UpdatedAt = updated.CreatedAt;
@@ -209,4 +214,31 @@ public sealed class ClientHandlerTests : HandlerTest
         BillToClientId = billToClientId,
         Items = [new OrderItem { ItemId = 10, Amount = 5, UnitPrice = 2.50m }],
     };
+
+    [TestMethod]
+    public async Task ValidationErrorsExplainWhatIsWrongAsync()
+    {
+        await using WebApplication app = CreateApplication();
+        Client invalidEmail = CreateClient();
+        invalidEmail.ContactEmail = "not-an-email";
+        Client missingName = CreateClient();
+        missingName.Name = " ";
+        Context.Orders.Add(CreateOrder(1, clientId: 2, shipToClientId: 1, billToClientId: 2));
+        Context.SaveChanges();
+
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/clients", body: JsonSerializer.Serialize(invalidEmail), method: "POST"),
+            400, "contact_email must be a valid email address.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/clients", body: "{}", method: "POST"), 400, "name is required.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/clients/{id}", "1", JsonSerializer.Serialize(missingName), "PUT"),
+            400, "name is required.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/clients", body: JsonSerializer.Serialize(CreateClient(1)), method: "POST"),
+            409, "A client with ID 1 already exists.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/clients/{id}", "1", method: "DELETE"), 409, "Client 1 is still used by orders.");
+        Assert.AreEqual(1, Context.Clients.Count());
+    }
 }

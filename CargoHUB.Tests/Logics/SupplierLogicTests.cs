@@ -9,7 +9,7 @@ namespace CargoHUB.Tests.Logics;
 [TestClass]
 public sealed class SupplierLogicTests : DatabaseTest
 {
-    private SupplierLogic Logic => new(new SupplierAccess(Context));
+    private SupplierLogic Logic => new(new SupplierAccess(Context), new ItemAccess(Context));
 
     protected override void SeedDatabase()
     {
@@ -86,4 +86,30 @@ public sealed class SupplierLogicTests : DatabaseTest
         CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
         UpdatedAt = new DateTime(2024, 1, 2, 0, 0, 0, DateTimeKind.Utc),
     };
+
+    [TestMethod]
+    public void InvalidInputNamesTheJsonField()
+    {
+        Supplier missingPhone = CreateSupplier();
+        missingPhone.PhoneNumber = string.Empty;
+        Supplier missingCode = CreateSupplier();
+        missingCode.Code = " ";
+
+        AssertInvalid(() => Logic.Add(missingPhone), "phone_number is required.");
+        AssertInvalid(() => Logic.Add(missingCode), "code is required.");
+        AssertInvalid(() => Logic.Add(CreateSupplier(-1)), "id cannot be negative.");
+        AssertInvalid(() => Logic.Update(1, missingPhone), "phone_number is required.");
+        AssertInvalid(() => Logic.Update(1, CreateSupplier(2)), "id 2 in the body does not match id 1 in the URL.");
+        AssertConflict(() => Logic.Add(CreateSupplier(1)), "A supplier with ID 1 already exists.");
+        Assert.AreEqual(1, Logic.GetAll().Count);
+    }
+
+    [TestMethod]
+    public void RemoveRefusesSupplierThatStillHasItems()
+    {
+        SeedCatalogItems(1);
+
+        AssertConflict(() => Logic.Remove(1), "Supplier 1 still has items.");
+        Assert.IsNotNull(Logic.GetById(1));
+    }
 }

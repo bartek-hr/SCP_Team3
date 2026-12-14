@@ -66,7 +66,7 @@ public sealed class ShipmentItemLogic(ShipmentItemDataAccess dataAccess, Shipmen
         ArgumentNullException.ThrowIfNull(shipmentitem);
         Validation.NotNegative(shipmentitem.Id, "id");
         Validation.Reference(shipmentitem.ShipmentId, "shipment_id", id => shipmentAccess.GetById(id) is not null);
-        Validation.Reference(shipmentitem.ItemId, "item_id", id => itemAccess.GetById(id) is not null);
+        Validation.Reference(shipmentitem.ItemId, "item_id", itemAccess.Exists);
         Validation.Positive(shipmentitem.Amount, "amount");
     }
 

@@ -3,7 +3,12 @@ using CargoHUB.Models;
 
 namespace CargoHUB.Logics;
 
-public sealed class ItemLogic(ItemAccess itemAccess, ItemLineAccess itemLineAccess, ItemGroupAccess itemGroupAccess)
+public sealed class ItemLogic(
+    ItemAccess itemAccess,
+    ItemLineAccess itemLineAccess,
+    ItemGroupAccess itemGroupAccess,
+    ItemTypeAccess itemTypeAccess,
+    SupplierAccess supplierAccess)
 {
 
     // Python: get_items()
@@ -28,10 +33,7 @@ public sealed class ItemLogic(ItemAccess itemAccess, ItemLineAccess itemLineAcce
     public void Add(Item item)
     {
         Validate(item);
-        if (item.Id < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(item.Id));
-        }
+        Validation.NotNegative(item.Id, "id");
 
         if (item.Id > 0 && GetById(item.Id) is not null)
         {
@@ -57,6 +59,7 @@ public sealed class ItemLogic(ItemAccess itemAccess, ItemLineAccess itemLineAcce
         }
 
         Validate(item);
+        Validation.MatchesRoute(item.Id, id);
         item.UpdatedAt = DateTime.UtcNow;
         return itemAccess.Update(id, item);
     }
@@ -69,6 +72,17 @@ public sealed class ItemLogic(ItemAccess itemAccess, ItemLineAccess itemLineAcce
             throw new ArgumentOutOfRangeException(nameof(id));
         }
 
+        if (GetById(id) is null)
+        {
+            return false;
+        }
+
+        // New in C#: Python removed the item even when stock or orders still pointed to it.
+        if (itemAccess.IsInUse(id))
+        {
+            throw new InvalidOperationException($"Item {id} is still used by inventory, orders, shipments or transfers.");
+        }
+
         return itemAccess.Remove(id);
     }
 
@@ -77,24 +91,16 @@ public sealed class ItemLogic(ItemAccess itemAccess, ItemLineAccess itemLineAcce
     {
         ArgumentNullException.ThrowIfNull(item);
 
-        if (string.IsNullOrWhiteSpace(item.Code) || string.IsNullOrWhiteSpace(item.Description))
-        {
-            throw new ArgumentException("Code and Description are required.", nameof(item));
-        }
-
-        if (item.UnitWeight < 0 || item.MinPurchaseQty < 0 || item.CaseSize < 0 || item.OrderMultiple < 0)
-        {
-            throw new ArgumentException("Weights and quantities cannot be negative.", nameof(item));
-        }
-
-        if (itemLineAccess.GetById(item.ItemLineId) is null)
-        {
-            throw new ArgumentException($"Item line {item.ItemLineId} does not exist.", nameof(item));
-        }
-
-        if (itemGroupAccess.GetById(item.ItemGroupId) is null)
-        {
-            throw new ArgumentException($"Item group {item.ItemGroupId} does not exist.", nameof(item));
-        }
+        Validation.Required(item.Code, "code");
+        Validation.Required(item.Description, "description");
+        Validation.NotNegative(item.CommodityCode, "commodity_code");
+        Validation.NotNegative(item.UnitWeight, "unit_weight");
+        Validation.NotNegative(item.MinPurchaseQty, "min_purchase_qty");
+        Validation.NotNegative(item.CaseSize, "case_size");
+        Validation.NotNegative(item.OrderMultiple, "order_multiple");
+        Validation.Reference(item.ItemLineId, "item_line_id", id => itemLineAccess.GetById(id) is not null);
+        Validation.Reference(item.ItemGroupId, "item_group_id", id => itemGroupAccess.GetById(id) is not null);
+        Validation.Reference(item.ItemTypeId, "item_type_id", id => itemTypeAccess.GetById(id) is not null);
+        Validation.Reference(item.SupplierId, "supplier_id", id => supplierAccess.GetById(id) is not null);
     }
 }

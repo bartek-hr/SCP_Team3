@@ -184,6 +184,8 @@ namespace CargoHUB.Migrations
 
                     b.HasKey("ItemId", "LocationId");
 
+                    b.HasIndex("LocationId");
+
                     b.ToTable("Inventories");
                 });
 
@@ -291,6 +293,10 @@ namespace CargoHUB.Migrations
                     b.HasIndex("ItemGroupId");
 
                     b.HasIndex("ItemLineId");
+
+                    b.HasIndex("ItemTypeId");
+
+                    b.HasIndex("SupplierId");
 
                     b.ToTable("Items", (string)null);
                 });
@@ -515,6 +521,14 @@ namespace CargoHUB.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BillToClientId");
+
+                    b.HasIndex("ClientId");
+
+                    b.HasIndex("ShipToClientId");
+
+                    b.HasIndex("WarehouseId");
+
                     b.ToTable("Orders", (string)null);
                 });
 
@@ -547,6 +561,8 @@ namespace CargoHUB.Migrations
                         .HasJsonPropertyName("unit_price");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
 
                     b.HasIndex("OrderId", "ItemId")
                         .IsUnique();
@@ -622,6 +638,8 @@ namespace CargoHUB.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrderId");
+
                     b.ToTable("Shipments", (string)null);
                 });
 
@@ -649,6 +667,8 @@ namespace CargoHUB.Migrations
                         .HasJsonPropertyName("shipment_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
 
                     b.HasIndex("ShipmentId", "ItemId")
                         .IsUnique();
@@ -812,6 +832,8 @@ namespace CargoHUB.Migrations
                         .HasColumnName("transfer_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
 
                     b.HasIndex("TransferId");
 

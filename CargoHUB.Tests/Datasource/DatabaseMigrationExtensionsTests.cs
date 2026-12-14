@@ -1,5 +1,6 @@
 using CargoHUB.Datasource;
 using CargoHUB.Models;
+using CargoHUB.Tests.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -102,6 +103,84 @@ public sealed class DatabaseMigrationExtensionsTests
 
         context.Warehouses.Remove(await context.Warehouses.SingleAsync(warehouse => warehouse.Id == 1));
         await Assert.ThrowsExceptionAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [TestMethod]
+    public async Task ImportsTheLegacyItemCatalogAsync()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using ServiceProvider services = await MigrateAsync(connection);
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        CargoHubDbContext context = scope.ServiceProvider.GetRequiredService<CargoHubDbContext>();
+
+        Assert.AreEqual(14, await context.ItemLines.CountAsync());
+        Assert.AreEqual(3, await context.ItemGroups.CountAsync());
+        Assert.AreEqual(600, await context.Items.CountAsync());
+        Item item = await context.Items.SingleAsync(row => row.Id == 1);
+        Assert.AreEqual("ITM-000001", item.Code);
+        Assert.AreEqual("4313291212776", item.Barcode);
+        Assert.AreEqual(0.336m, item.UnitWeight);
+        Assert.AreEqual(5, item.ItemLineId);
+        Assert.AreEqual(17, item.SupplierId);
+
+        // Every reference in the legacy data now points to a stored record.
+        HashSet<int> itemIds = (await context.Items.Select(row => row.Id).ToListAsync()).ToHashSet();
+        Assert.IsTrue((await context.Inventories.Select(row => row.ItemId).Distinct().ToListAsync()).All(itemIds.Contains));
+        Assert.IsTrue((await context.OrderItems.Select(row => row.ItemId).Distinct().ToListAsync()).All(itemIds.Contains));
+        Assert.IsTrue((await context.ShipmentItems.Select(row => row.ItemId).Distinct().ToListAsync()).All(itemIds.Contains));
+        Assert.IsTrue((await context.TransferItems.Select(row => row.ItemId).Distinct().ToListAsync()).All(itemIds.Contains));
+        Assert.IsFalse(await context.Items.AnyAsync(row =>
+            !context.ItemTypes.Any(type => type.Id == row.ItemTypeId)
+            || !context.Suppliers.Any(supplier => supplier.Id == row.SupplierId)));
+
+        Item added = TestData.CreateCatalogItem(itemLineId: 5, itemGroupId: 3);
+        context.Items.Add(added);
+        await context.SaveChangesAsync();
+        Assert.AreEqual(601, added.Id);
+    }
+
+    [TestMethod]
+    public async Task MigratedSchemaHasIndexesOnLookupColumnsAsync()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using ServiceProvider services = await MigrateAsync(connection);
+
+        var indexes = new List<string>();
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'index'";
+        await using (SqliteDataReader reader = await command.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                indexes.Add(reader.GetString(0));
+            }
+        }
+
+        foreach (string index in new[]
+                 {
+                     "IX_Orders_client_id", "IX_Orders_ship_to_client_id", "IX_Orders_bill_to_client_id",
+                     "IX_Orders_warehouse_id", "IX_OrderItems_item_id", "IX_Shipments_order_id",
+                     "IX_ShipmentItems_item_id", "IX_TransferItems_item_id", "IX_Items_item_type_id",
+                     "IX_Items_supplier_id", "IX_Inventories_LocationId",
+                 })
+        {
+            CollectionAssert.Contains(indexes, index);
+        }
+
+        // The planner really uses the index for the lookup behind GET /clients/{id}/orders.
+        command.CommandText = "EXPLAIN QUERY PLAN SELECT id FROM Orders WHERE client_id = 1";
+        string plan = string.Empty;
+        await using (SqliteDataReader reader = await command.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                plan += reader.GetString(3);
+            }
+        }
+
+        StringAssert.Contains(plan, "IX_Orders_client_id");
     }
 
     private static async Task<ServiceProvider> MigrateAsync(SqliteConnection connection)

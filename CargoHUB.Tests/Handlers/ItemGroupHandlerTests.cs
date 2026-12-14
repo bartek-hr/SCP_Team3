@@ -112,6 +112,22 @@ public sealed class ItemGroupHandlerTests : HandlerTest
         .AddTransient<ItemAccess>()
         .AddTransient<ItemLineAccess>()
         .AddTransient<ItemGroupAccess>()
+        .AddTransient<ItemTypeAccess>()
+        .AddTransient<SupplierAccess>()
         .AddTransient<ItemLogic>()
         .AddTransient<ItemGroupLogic>());
+
+    [TestMethod]
+    public async Task ValidationErrorsExplainWhatIsWrongAsync()
+    {
+        await using WebApplication app = CreateApplication();
+
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/item_groups", body: "{}", method: "POST"), 400, "name is required.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/item_groups/{id}", "1", "{\"id\":2,\"name\":\"Other\"}", "PUT"),
+            400, "id 2 in the body does not match id 1 in the URL.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/item_groups/{id}", "1", method: "DELETE"), 409, "Item group 1 still has items.");
+    }
 }

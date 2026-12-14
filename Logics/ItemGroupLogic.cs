@@ -16,10 +16,7 @@ public sealed class ItemGroupLogic(ItemGroupAccess itemGroupAccess, ItemAccess i
     public void Add(ItemGroup itemGroup)
     {
         Validate(itemGroup);
-        if (itemGroup.Id < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(itemGroup.Id));
-        }
+        Validation.NotNegative(itemGroup.Id, "id");
 
         if (itemGroup.Id > 0 && GetById(itemGroup.Id) is not null)
         {
@@ -45,6 +42,7 @@ public sealed class ItemGroupLogic(ItemGroupAccess itemGroupAccess, ItemAccess i
         }
 
         Validate(itemGroup);
+        Validation.MatchesRoute(itemGroup.Id, id);
         itemGroup.UpdatedAt = DateTime.UtcNow;
         return itemGroupAccess.Update(id, itemGroup);
     }
@@ -76,9 +74,6 @@ public sealed class ItemGroupLogic(ItemGroupAccess itemGroupAccess, ItemAccess i
     {
         ArgumentNullException.ThrowIfNull(itemGroup);
 
-        if (string.IsNullOrWhiteSpace(itemGroup.Name))
-        {
-            throw new ArgumentException("Name is required.", nameof(itemGroup));
-        }
+        Validation.Required(itemGroup.Name, "name");
     }
 }

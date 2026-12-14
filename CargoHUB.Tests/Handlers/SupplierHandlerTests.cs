@@ -197,6 +197,8 @@ public sealed class SupplierHandlerTests : HandlerTest
         .AddTransient<ItemAccess>()
         .AddTransient<ItemLineAccess>()
         .AddTransient<ItemGroupAccess>()
+        .AddTransient<ItemTypeAccess>()
+        .AddTransient<SupplierAccess>()
         .AddTransient<ItemLogic>());
 
     private static Item CreateItem(int id, int supplierId, int itemTypeId = 1) => new()
@@ -235,4 +237,30 @@ public sealed class SupplierHandlerTests : HandlerTest
         PhoneNumber = "987654321",
         Reference = "New"
     };
+
+    [TestMethod]
+    public async Task ValidationErrorsExplainWhatIsWrongAsync()
+    {
+        Context.ItemLines.Add(new ItemLine { Id = 1, Name = "Test Line" });
+        Context.ItemGroups.Add(new ItemGroup { Id = 1, Name = "Test Group" });
+        Context.Items.Add(CreateItem(1, supplierId: 1));
+        Context.SaveChanges();
+        Context.ChangeTracker.Clear();
+        await using WebApplication app = CreateApplication();
+        Supplier missingCity = CreateDuplicateSupplier();
+        missingCity.Id = 0;
+        missingCity.City = " ";
+
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/suppliers", body: "{}", method: "POST"), 400, "code is required.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/suppliers/{id}", "1", JsonSerializer.Serialize(missingCity), "PUT"),
+            400, "city is required.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/suppliers", body: JsonSerializer.Serialize(CreateDuplicateSupplier()), method: "POST"),
+            409, "A supplier with ID 1 already exists.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/suppliers/{id}", "1", method: "DELETE"), 409, "Supplier 1 still has items.");
+        Assert.AreEqual(1, Context.Suppliers.Count());
+    }
 }

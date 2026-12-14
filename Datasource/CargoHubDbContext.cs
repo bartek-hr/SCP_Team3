@@ -74,6 +74,11 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
             entity.Property(row => row.BillToClientId).HasColumnName("bill_to_client_id");
             entity.Property(row => row.CreatedAt).HasColumnName("created_at");
             entity.Property(row => row.UpdatedAt).HasColumnName("updated_at");
+            // Looked up by client (/clients/{id}/orders) and when a client or warehouse is deleted.
+            entity.HasIndex(row => row.ClientId);
+            entity.HasIndex(row => row.ShipToClientId);
+            entity.HasIndex(row => row.BillToClientId);
+            entity.HasIndex(row => row.WarehouseId);
             entity.HasMany(row => row.Items).WithOne().HasForeignKey(item => item.OrderId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
@@ -83,6 +88,7 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
             entity.ToTable("OrderItems");
             entity.HasKey(item => item.Id);
             entity.HasIndex(item => new { item.OrderId, item.ItemId }).IsUnique();
+            entity.HasIndex(item => item.ItemId);
             entity.Property(item => item.Id).HasColumnName("id");
             entity.Property(item => item.OrderId).HasColumnName("order_id");
             entity.Property(item => item.ItemId).HasColumnName("item_id");
@@ -105,6 +111,7 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
             entity.Property(row => row.PaymentType).HasColumnName("payment_type");
             entity.Property(row => row.CreatedAt).HasColumnName("created_at");
             entity.Property(row => row.UpdatedAt).HasColumnName("updated_at");
+            entity.HasIndex(row => row.OrderId);
             entity.HasMany(row => row.Items).WithOne().HasForeignKey(item => item.ShipmentId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
@@ -114,11 +121,15 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
             entity.ToTable("ShipmentItems");
             entity.HasKey(item => item.Id);
             entity.HasIndex(item => new { item.ShipmentId, item.ItemId }).IsUnique();
+            entity.HasIndex(item => item.ItemId);
             entity.Property(item => item.Id).HasColumnName("id");
             entity.Property(item => item.ShipmentId).HasColumnName("shipment_id");
             entity.Property(item => item.ItemId).HasColumnName("item_id");
             entity.Property(item => item.Amount).HasColumnName("amount");
         });
+
+        // The key (item, location) already covers lookups by item; this one covers lookups by location.
+        modelBuilder.Entity<Inventory>().HasIndex(inventory => inventory.LocationId);
 
         // Address and contact details of clients and suppliers are personal data and are
         // stored encrypted. Name, city, province and country stay readable.
@@ -214,6 +225,8 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
             entity.Property(item => item.SupplierSku).HasColumnName("supplier_sku");
             entity.Property(item => item.CreatedAt).HasColumnName("created_at").IsRequired();
             entity.Property(item => item.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasIndex(item => item.ItemTypeId);
+            entity.HasIndex(item => item.SupplierId);
             entity.HasOne<ItemLine>()
                 .WithMany()
                 .HasForeignKey(item => item.ItemLineId)
@@ -289,6 +302,7 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
             entity.ToTable("TransferItems");
             entity.HasKey(item => item.Id);
             entity.Property(item => item.Id).HasColumnName("id");
+            entity.HasIndex(item => item.ItemId);
             entity.Property(item => item.TransferId).HasColumnName("transfer_id").IsRequired();
             entity.Property(item => item.ItemId).HasColumnName("item_id").IsRequired();
             entity.Property(item => item.Amount).HasColumnName("amount").IsRequired();
