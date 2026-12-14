@@ -3,7 +3,7 @@ using CargoHUB.Models;
 
 namespace CargoHUB.Logics;
 
-public sealed class ItemTypeLogic(ItemTypeAccess dataAccess)
+public sealed class ItemTypeLogic(ItemTypeAccess dataAccess, ItemAccess itemAccess)
 {
     public IReadOnlyList<ItemType> GetAll() => dataAccess.GetAll();
 
@@ -12,10 +12,7 @@ public sealed class ItemTypeLogic(ItemTypeAccess dataAccess)
     public void Add(ItemType itemType)
     {
         Validate(itemType);
-        if (itemType.Id < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(itemType.Id));
-        }
+        Validation.NotNegative(itemType.Id, "id");
 
         if (itemType.Id > 0 && GetById(itemType.Id) is not null)
         {
@@ -40,6 +37,7 @@ public sealed class ItemTypeLogic(ItemTypeAccess dataAccess)
         }
 
         Validate(itemType);
+        Validation.MatchesRoute(itemType.Id, id);
         itemType.UpdatedAt = DateTime.UtcNow;
         return dataAccess.Update(id, itemType);
     }
@@ -51,16 +49,24 @@ public sealed class ItemTypeLogic(ItemTypeAccess dataAccess)
             throw new ArgumentOutOfRangeException(nameof(id));
         }
 
+        if (GetById(id) is null)
+        {
+            return false;
+        }
+
+        // New in C#: Python removed the type even when items still pointed to it.
+        if (itemAccess.AnyOfItemType(id))
+        {
+            throw new InvalidOperationException($"Item type {id} still has items.");
+        }
+
         return dataAccess.Remove(id);
     }
 
     private static void Validate(ItemType itemType)
     {
         ArgumentNullException.ThrowIfNull(itemType);
-
-        if (string.IsNullOrWhiteSpace(itemType.Name) || string.IsNullOrWhiteSpace(itemType.Description))
-        {
-            throw new ArgumentException("All item type fields are required.", nameof(itemType));
-        }
+        Validation.Required(itemType.Name, "name");
+        Validation.Required(itemType.Description, "description");
     }
 }

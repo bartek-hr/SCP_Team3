@@ -121,8 +121,8 @@ public sealed class ShipmentLogic(ShipmentDataAccess dataAccess, OrderDataAccess
 
     private void ValidateItems(IReadOnlyList<ShipmentItem> items)
     {
-        Validation.Items(items, item => item.ItemId, item => item.Amount, id => itemAccess.GetById(id) is not null);
+        Validation.Items(items, item => item.ItemId, item => item.Amount, itemAccess.GetExistingIds);
     }
 
-    private bool OrderExists(int id) => orderAccess.GetById(id) is not null;
+    private bool OrderExists(int id) => orderAccess.Exists(id);
 }

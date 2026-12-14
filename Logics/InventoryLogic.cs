@@ -98,7 +98,7 @@ public sealed class InventoryLogic(InventoryDataAccess dataAccess, ItemAccess it
     private void Validate(Inventory inventory)
     {
         ArgumentNullException.ThrowIfNull(inventory);
-        Validation.Reference(inventory.ItemId, "item_id", id => itemAccess.GetById(id) is not null);
+        Validation.Reference(inventory.ItemId, "item_id", itemAccess.Exists);
         Validation.Reference(inventory.LocationId, "location_id", id => locationAccess.GetById(id) is not null);
         Validation.NotNegative(inventory.QuantityOnHand, "quantity_on_hand");
         Validation.NotNegative(inventory.QuantityExpected, "quantity_expected");

@@ -71,8 +71,8 @@ public sealed class OrderItemLogic(OrderItemDataAccess dataAccess, OrderDataAcce
     {
         ArgumentNullException.ThrowIfNull(orderitem);
         Validation.NotNegative(orderitem.Id, "id");
-        Validation.Reference(orderitem.OrderId, "order_id", id => orderAccess.GetById(id) is not null);
-        Validation.Reference(orderitem.ItemId, "item_id", id => itemAccess.GetById(id) is not null);
+        Validation.Reference(orderitem.OrderId, "order_id", orderAccess.Exists);
+        Validation.Reference(orderitem.ItemId, "item_id", itemAccess.Exists);
         Validation.Positive(orderitem.Amount, "amount");
         Validation.NotNegative(orderitem.UnitPrice, "unit_price");
     }

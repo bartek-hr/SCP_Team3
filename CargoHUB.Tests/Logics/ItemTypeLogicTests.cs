@@ -9,7 +9,7 @@ namespace CargoHUB.Tests.Logics;
 [TestClass]
 public sealed class ItemTypeLogicTests : DatabaseTest
 {
-    private ItemTypeLogic Logic => new(new ItemTypeAccess(Context));
+    private ItemTypeLogic Logic => new(new ItemTypeAccess(Context), new ItemAccess(Context));
 
     protected override void SeedDatabase()
     {
@@ -46,7 +46,7 @@ public sealed class ItemTypeLogicTests : DatabaseTest
 
         Assert.ThrowsException<ArgumentException>(() => Logic.Add(invalid));
         Assert.ThrowsException<InvalidOperationException>(() => Logic.Add(CreateItemType(1)));
-        Assert.ThrowsException<ArgumentOutOfRangeException>(() => Logic.Add(CreateItemType(-1)));
+        AssertInvalid(() => Logic.Add(CreateItemType(-1)), "id cannot be negative.");
     }
 
     [TestMethod]
@@ -81,4 +81,29 @@ public sealed class ItemTypeLogicTests : DatabaseTest
         CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
         UpdatedAt = new DateTime(2024, 1, 2, 0, 0, 0, DateTimeKind.Utc),
     };
+
+    [TestMethod]
+    public void InvalidInputNamesTheJsonField()
+    {
+        ItemType missingName = CreateItemType();
+        missingName.Name = " ";
+        ItemType missingDescription = CreateItemType();
+        missingDescription.Description = string.Empty;
+
+        AssertInvalid(() => Logic.Add(missingName), "name is required.");
+        AssertInvalid(() => Logic.Add(missingDescription), "description is required.");
+        AssertInvalid(() => Logic.Update(1, missingDescription), "description is required.");
+        AssertInvalid(() => Logic.Update(1, CreateItemType(2)), "id 2 in the body does not match id 1 in the URL.");
+        AssertConflict(() => Logic.Add(CreateItemType(1)), "An item type with ID 1 already exists.");
+        Assert.AreEqual(1, Logic.GetAll().Count);
+    }
+
+    [TestMethod]
+    public void RemoveRefusesItemTypeThatStillHasItems()
+    {
+        SeedCatalogItems(1);
+
+        AssertConflict(() => Logic.Remove(1), "Item type 1 still has items.");
+        Assert.IsNotNull(Logic.GetById(1));
+    }
 }

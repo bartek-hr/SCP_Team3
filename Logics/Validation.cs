@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace CargoHUB.Logics;
 
 // Shared input checks for the logic classes. The handlers return the message to the client,
@@ -44,6 +46,14 @@ internal static class Validation
         }
     }
 
+    public static void Email(string? value, string field)
+    {
+        if (!new EmailAddressAttribute().IsValid(value))
+        {
+            throw new ArgumentException($"{field} must be a valid email address.");
+        }
+    }
+
     // A reference must point to a stored record; 0 means the field was not sent.
     public static void Reference(int id, string field, Func<int, bool> exists)
     {
@@ -62,14 +72,22 @@ internal static class Validation
         }
     }
 
-    // Shared by the item lists of orders, shipments and transfers.
-    public static void Items<T>(IReadOnlyList<T>? items, Func<T, int> itemId, Func<T, int> amount, Func<int, bool> itemExists)
+    // Shared by the item lists of orders, shipments and transfers. existingItemIds looks up
+    // all item ids in one query, so a long list does not cost one query per line.
+    public static void Items<T>(
+        IReadOnlyList<T>? items,
+        Func<T, int> itemId,
+        Func<T, int> amount,
+        Func<IEnumerable<int>, IReadOnlySet<int>> existingItemIds)
         where T : class
     {
         if (items is null)
         {
             throw new ArgumentException("items is required.");
         }
+
+        IReadOnlySet<int> existing = existingItemIds(items.Where(item => item is not null).Select(itemId));
+        Func<int, bool> itemExists = existing.Contains;
 
         var itemIds = new HashSet<int>();
         for (int index = 0; index < items.Count; index++)

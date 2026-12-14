@@ -27,19 +27,7 @@ public sealed class ItemHandler(ItemLogic itemLogic)
     [Describe("Creates an item.", Tags = ["Items"], OperationId = "createItem", SuccessStatus = StatusCodes.Status201Created)]
     public Response Add(Request<Item> request)
     {
-        try
-        {
-            itemLogic.Add(request.Data);
-            return Response.Created();
-        }
-        catch (ArgumentException)
-        {
-            return Response.BadRequest();
-        }
-        catch (InvalidOperationException)
-        {
-            return Response.Conflict();
-        }
+        return WriteResponse.Save(() => itemLogic.Add(request.Data), StatusCodes.Status201Created);
     }
 
     [Put("/items/{id}")]
@@ -51,14 +39,7 @@ public sealed class ItemHandler(ItemLogic itemLogic)
             return Response.BadRequest();
         }
 
-        try
-        {
-            return itemLogic.Update(id, request.Data) ? Response.Ok() : Response.NotFound();
-        }
-        catch (ArgumentException)
-        {
-            return Response.BadRequest();
-        }
+        return WriteResponse.Save(() => itemLogic.Update(id, request.Data), StatusCodes.Status200OK);
     }
 
     [Delete("/items/{id}")]
@@ -70,6 +51,6 @@ public sealed class ItemHandler(ItemLogic itemLogic)
             return Response.BadRequest();
         }
 
-        return itemLogic.Remove(id) ? Response.Ok() : Response.NotFound();
+        return WriteResponse.Save(() => itemLogic.Remove(id), StatusCodes.Status200OK);
     }
 }

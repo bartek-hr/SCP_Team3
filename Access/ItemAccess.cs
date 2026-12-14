@@ -28,6 +28,28 @@ public sealed class ItemAccess(CargoHubDbContext context)
         context.Items.AsNoTracking().Where(item => item.SupplierId == supplierId)
             .OrderBy(item => item.Id).ToList();
 
+    public bool Exists(int id) => context.Items.Any(item => item.Id == id);
+
+    // One query for a whole item list, instead of one lookup per line.
+    public IReadOnlySet<int> GetExistingIds(IEnumerable<int> ids)
+    {
+        int[] wanted = ids.Distinct().ToArray();
+        return context.Items.Where(item => wanted.Contains(item.Id)).Select(item => item.Id).ToHashSet();
+    }
+
+    public bool AnyForSupplier(int supplierId) =>
+        context.Items.Any(item => item.SupplierId == supplierId);
+
+    public bool AnyOfItemType(int itemTypeId) =>
+        context.Items.Any(item => item.ItemTypeId == itemTypeId);
+
+    // True while stock, an order, a shipment or a transfer still refers to the item.
+    public bool IsInUse(int id) =>
+        context.Inventories.Any(row => row.ItemId == id)
+        || context.OrderItems.Any(row => row.ItemId == id)
+        || context.ShipmentItems.Any(row => row.ItemId == id)
+        || context.TransferItems.Any(row => row.ItemId == id);
+
     public bool AnyInItemLine(int itemLineId) =>
         context.Items.Any(item => item.ItemLineId == itemLineId);
 

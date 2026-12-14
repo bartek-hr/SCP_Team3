@@ -41,19 +41,7 @@ public sealed class SupplierHandler(SupplierLogic logic)
     [Describe("Creates a supplier.", Tags = ["Suppliers"], SuccessStatus = 201)]
     public Response Add(Request<Supplier> request)
     {
-        try
-        {
-            logic.Add(request.Data);
-            return Response.Status(201);
-        }
-        catch (ArgumentException)
-        {
-            return Response.BadRequest();
-        }
-        catch (InvalidOperationException)
-        {
-            return Response.Conflict();
-        }
+        return WriteResponse.Save(() => logic.Add(request.Data), StatusCodes.Status201Created);
     }
 
     [Put("/suppliers/{id}")]
@@ -65,14 +53,7 @@ public sealed class SupplierHandler(SupplierLogic logic)
             return Response.BadRequest();
         }
 
-        try
-        {
-            return logic.Update(id, request.Data) ? Response.Ok() : Response.NotFound();
-        }
-        catch (ArgumentException)
-        {
-            return Response.BadRequest();
-        }
+        return WriteResponse.Save(() => logic.Update(id, request.Data), StatusCodes.Status200OK);
     }
 
     [Delete("/suppliers/{id}")]
@@ -84,6 +65,6 @@ public sealed class SupplierHandler(SupplierLogic logic)
             return Response.BadRequest();
         }
 
-        return logic.Remove(id) ? Response.Ok() : Response.NotFound();
+        return WriteResponse.Save(() => logic.Remove(id), StatusCodes.Status200OK);
     }
 }

@@ -51,19 +51,7 @@ public sealed class ClientHandler
     [Describe("Creates a client.", Tags = ["Clients"], OperationId = "createClient", SuccessStatus = StatusCodes.Status201Created)]
     public Response Add(Request<Client> request)
     {
-        try
-        {
-            _logic.Add(request.Data);
-            return Response.Created();
-        }
-        catch (ArgumentException)
-        {
-            return Response.BadRequest();
-        }
-        catch (InvalidOperationException)
-        {
-            return Response.Conflict();
-        }
+        return WriteResponse.Save(() => _logic.Add(request.Data), StatusCodes.Status201Created);
     }
 
     [Put("/clients/{id}")]
@@ -80,15 +68,7 @@ public sealed class ClientHandler
             return Response.NotFound();
         }
 
-        try
-        {
-            _logic.Update(id, request.Data);
-            return Response.Ok();
-        }
-        catch (ArgumentException)
-        {
-            return Response.BadRequest();
-        }
+        return WriteResponse.Save(() => _logic.Update(id, request.Data), StatusCodes.Status200OK);
     }
 
     [Delete("/clients/{id}")]
@@ -105,7 +85,6 @@ public sealed class ClientHandler
             return Response.NotFound();
         }
 
-        _logic.Remove(id);
-        return Response.Ok();
+        return WriteResponse.Save(() => _logic.Remove(id), StatusCodes.Status200OK);
     }
 }

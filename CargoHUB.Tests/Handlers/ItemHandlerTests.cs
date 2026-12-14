@@ -40,6 +40,8 @@ public sealed class ItemHandlerTests : HandlerTest
     {
         Context.ItemLines.Add(TestData.CreateItemLine(1));
         Context.ItemGroups.Add(TestData.CreateItemGroup(1));
+        Context.ItemTypes.Add(TestData.CreateItemType(1));
+        Context.Suppliers.Add(TestData.CreateSupplier(1));
         Context.Items.AddRange(
             TestData.CreateCatalogItem(1),
             TestData.CreateCatalogItem(2, code: "TST-ITEM-2"));
@@ -113,5 +115,34 @@ public sealed class ItemHandlerTests : HandlerTest
         .AddTransient<ItemAccess>()
         .AddTransient<ItemLineAccess>()
         .AddTransient<ItemGroupAccess>()
+        .AddTransient<ItemTypeAccess>()
+        .AddTransient<SupplierAccess>()
         .AddTransient<ItemLogic>());
+
+    [TestMethod]
+    public async Task ValidationErrorsExplainWhatIsWrongAsync()
+    {
+        await using WebApplication app = CreateApplication();
+        Item unknownSupplier = TestData.CreateCatalogItem();
+        unknownSupplier.SupplierId = 999;
+        Context.Inventories.Add(new Inventory { ItemId = 1, LocationId = 1 });
+        Context.SaveChanges();
+
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/items", body: "{\"code\":\"No description\"}", method: "POST"),
+            400, "description is required.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/items", body: JsonSerializer.Serialize(unknownSupplier), method: "POST"),
+            400, "supplier_id 999 does not exist.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/items/{id}", "1", JsonSerializer.Serialize(TestData.CreateCatalogItem(2)), "PUT"),
+            400, "id 2 in the body does not match id 1 in the URL.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/items", body: JsonSerializer.Serialize(TestData.CreateCatalogItem(1)), method: "POST"),
+            409, "An item with ID 1 already exists.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/items/{id}", "1", method: "DELETE"),
+            409, "Item 1 is still used by inventory, orders, shipments or transfers.");
+        Assert.AreEqual(2, Context.Items.Count());
+    }
 }

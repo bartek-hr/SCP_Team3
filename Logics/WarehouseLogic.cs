@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using CargoHUB.Access;
 using CargoHUB.Models;
 
@@ -81,10 +80,6 @@ public sealed class WarehouseLogic(WarehouseAccess warehouseAccess, LocationAcce
         Validation.Required(warehouse.ContactName, "contact_name");
         Validation.Required(warehouse.ContactPhone, "contact_phone");
         Validation.Required(warehouse.ContactEmail, "contact_email");
-
-        if (!new EmailAddressAttribute().IsValid(warehouse.ContactEmail))
-        {
-            throw new ArgumentException("contact_email must be a valid email address.");
-        }
+        Validation.Email(warehouse.ContactEmail, "contact_email");
     }
 }

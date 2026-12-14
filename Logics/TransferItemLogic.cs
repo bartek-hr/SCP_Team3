@@ -75,7 +75,7 @@ public sealed class TransferItemLogic(TransferItemAccess dataAccess, TransferAcc
         ArgumentNullException.ThrowIfNull(transferitem);
         // transfer_id is not read from JSON (see TransferItem), so a request body always arrives with 0 here.
         Validation.Reference(transferitem.TransferId, "transfer_id", id => transferAccess.GetById(id) is not null);
-        Validation.Reference(transferitem.ItemId, "item_id", id => itemAccess.GetById(id) is not null);
+        Validation.Reference(transferitem.ItemId, "item_id", itemAccess.Exists);
         Validation.Positive(transferitem.Amount, "amount");
     }
 

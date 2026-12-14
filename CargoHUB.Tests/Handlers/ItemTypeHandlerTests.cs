@@ -154,6 +154,8 @@ public sealed class ItemTypeHandlerTests : HandlerTest
         .AddTransient<ItemAccess>()
         .AddTransient<ItemLineAccess>()
         .AddTransient<ItemGroupAccess>()
+        .AddTransient<ItemTypeAccess>()
+        .AddTransient<SupplierAccess>()
         .AddTransient<ItemLogic>());
 
     private static Item CreateItem(int id, int itemTypeId, int supplierId = 1) => new()
@@ -173,4 +175,22 @@ public sealed class ItemTypeHandlerTests : HandlerTest
         Name = "Single",
         Description = "Packaging tier: Single",
     };
+
+    [TestMethod]
+    public async Task ValidationErrorsExplainWhatIsWrongAsync()
+    {
+        SeedCatalogItems(1);
+        Context.ChangeTracker.Clear();
+        await using WebApplication app = CreateApplication();
+
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/item_types", body: "{\"name\":\"Pallet\"}", method: "POST"),
+            400, "description is required.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/item_types/{id}", "1", "{\"id\":2,\"name\":\"Pallet\",\"description\":\"Tier\"}", "PUT"),
+            400, "id 2 in the body does not match id 1 in the URL.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/item_types/{id}", "1", method: "DELETE"), 409, "Item type 1 still has items.");
+        Assert.AreEqual(1, Context.ItemTypes.Count());
+    }
 }

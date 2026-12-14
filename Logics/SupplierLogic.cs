@@ -3,7 +3,7 @@ using CargoHUB.Models;
 
 namespace CargoHUB.Logics;
 
-public sealed class SupplierLogic(SupplierAccess dataAccess)
+public sealed class SupplierLogic(SupplierAccess dataAccess, ItemAccess itemAccess)
 {
     public IReadOnlyList<Supplier> GetAll() => dataAccess.GetAll();
 
@@ -12,10 +12,7 @@ public sealed class SupplierLogic(SupplierAccess dataAccess)
     public void Add(Supplier supplier)
     {
         Validate(supplier);
-        if (supplier.Id < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(supplier.Id));
-        }
+        Validation.NotNegative(supplier.Id, "id");
 
         if (supplier.Id > 0 && GetById(supplier.Id) is not null)
         {
@@ -40,6 +37,7 @@ public sealed class SupplierLogic(SupplierAccess dataAccess)
         }
 
         Validate(supplier);
+        Validation.MatchesRoute(supplier.Id, id);
         supplier.UpdatedAt = DateTime.UtcNow;
         return dataAccess.Update(id, supplier);
     }
@@ -51,21 +49,32 @@ public sealed class SupplierLogic(SupplierAccess dataAccess)
             throw new ArgumentOutOfRangeException(nameof(id));
         }
 
+        if (GetById(id) is null)
+        {
+            return false;
+        }
+
+        // New in C#: Python removed the supplier even when items still pointed to it.
+        if (itemAccess.AnyForSupplier(id))
+        {
+            throw new InvalidOperationException($"Supplier {id} still has items.");
+        }
+
         return dataAccess.Remove(id);
     }
 
     private static void Validate(Supplier supplier)
     {
         ArgumentNullException.ThrowIfNull(supplier);
-
-        if (new[]
-            {
-                supplier.Code, supplier.Name, supplier.Address, supplier.City,
-                supplier.ZipCode, supplier.Province, supplier.Country,
-                supplier.ContactName, supplier.PhoneNumber, supplier.Reference
-            }.Any(string.IsNullOrWhiteSpace))
-        {
-            throw new ArgumentException("All supplier fields are required.", nameof(supplier));
-        }
+        Validation.Required(supplier.Code, "code");
+        Validation.Required(supplier.Name, "name");
+        Validation.Required(supplier.Address, "address");
+        Validation.Required(supplier.City, "city");
+        Validation.Required(supplier.ZipCode, "zip_code");
+        Validation.Required(supplier.Province, "province");
+        Validation.Required(supplier.Country, "country");
+        Validation.Required(supplier.ContactName, "contact_name");
+        Validation.Required(supplier.PhoneNumber, "phone_number");
+        Validation.Required(supplier.Reference, "reference");
     }
 }

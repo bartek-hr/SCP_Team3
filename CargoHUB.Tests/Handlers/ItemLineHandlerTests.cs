@@ -112,6 +112,22 @@ public sealed class ItemLineHandlerTests : HandlerTest
         .AddTransient<ItemAccess>()
         .AddTransient<ItemLineAccess>()
         .AddTransient<ItemGroupAccess>()
+        .AddTransient<ItemTypeAccess>()
+        .AddTransient<SupplierAccess>()
         .AddTransient<ItemLogic>()
         .AddTransient<ItemLineLogic>());
+
+    [TestMethod]
+    public async Task ValidationErrorsExplainWhatIsWrongAsync()
+    {
+        await using WebApplication app = CreateApplication();
+
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/item_lines", body: "{}", method: "POST"), 400, "name is required.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/item_lines/{id}", "1", "{\"id\":2,\"name\":\"Other\"}", "PUT"),
+            400, "id 2 in the body does not match id 1 in the URL.");
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v1/item_lines/{id}", "1", method: "DELETE"), 409, "Item line 1 still has items.");
+    }
 }

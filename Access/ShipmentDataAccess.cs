@@ -89,22 +89,17 @@ public sealed class ShipmentDataAccess(CargoHubDbContext context)
         // Net als in de Python-versie: verwerk het verschil op de locatie met de meeste voorraad.
         var previous = existing.Items.ToDictionary(item => item.ItemId, item => item.Amount);
         var current = items.ToDictionary(item => item.ItemId, item => item.Amount);
-        foreach (int itemId in previous.Keys.Union(current.Keys))
+        var deltas = previous.Keys.Union(current.Keys)
+            .ToDictionary(itemId => itemId, itemId => current.GetValueOrDefault(itemId) - previous.GetValueOrDefault(itemId));
+        int[] changedItemIds = deltas.Where(delta => delta.Value != 0).Select(delta => delta.Key).ToArray();
+
+        // One query for the stock of all changed items, instead of one query per item.
+        var stock = context.Inventories.Where(row => changedItemIds.Contains(row.ItemId)).ToList()
+            .GroupBy(row => row.ItemId);
+        foreach (var rows in stock)
         {
-            int delta = current.GetValueOrDefault(itemId) - previous.GetValueOrDefault(itemId);
-            if (delta == 0)
-            {
-                continue;
-            }
-
-            Inventory? inventory = context.Inventories.Where(row => row.ItemId == itemId)
-                .OrderByDescending(row => row.QuantityOnHand).ThenBy(row => row.LocationId).FirstOrDefault();
-            if (inventory is null)
-            {
-                continue;
-            }
-
-            inventory.QuantityOrdered = checked((int)Math.Max(0L, (long)inventory.QuantityOrdered + delta));
+            Inventory inventory = rows.OrderByDescending(row => row.QuantityOnHand).ThenBy(row => row.LocationId).First();
+            inventory.QuantityOrdered = checked((int)Math.Max(0L, (long)inventory.QuantityOrdered + deltas[rows.Key]));
             inventory.UpdatedAt = DateTime.UtcNow;
         }
 
