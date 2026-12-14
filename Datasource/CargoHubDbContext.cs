@@ -66,6 +66,7 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
             entity.Property(row => row.OrderDate).HasColumnName("order_date");
             entity.Property(row => row.RequestDate).HasColumnName("request_date");
             entity.Property(row => row.Reference).HasColumnName("reference");
+            entity.Property(row => row.OriginalReference).HasColumnName("original_reference");
             entity.Property(row => row.CustomerPoNumber).HasColumnName("customer_po_number");
             entity.Property(row => row.OrderStatus).HasColumnName("order_status");
             entity.Property(row => row.ShippingNotes).HasColumnName("shipping_notes");
