@@ -10,5 +10,7 @@
   href: validatie-voorraad-logistiek.md
 - name: Database-indexen en query-optimalisatie
   href: performance-indexen.md
+- name: HTTP-beveiliging (CORS en headers)
+  href: http-beveiliging.md
 - name: Legacy Python API
   href: legacy-python/api/models/clients.md
