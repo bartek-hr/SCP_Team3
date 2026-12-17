@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using CargoHUB.Access;
 using CargoHUB.Datasource;
 using CargoHUB.Framework;
@@ -110,6 +109,7 @@ public sealed class HttpSecurityTests : DatabaseTest
         Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode);
         Assert.AreEqual(AllowedOrigin, GetHeader(response, CorsHeader));
         Assert.AreEqual("600", GetHeader(response, "Access-Control-Max-Age"));
+        StringAssert.Contains(GetHeader(response, "Access-Control-Allow-Headers"), ApiKeyAuthorization.HeaderName);
     }
 
     [TestMethod]
@@ -248,19 +248,19 @@ public sealed class HttpSecurityTests : DatabaseTest
         _client.BaseAddress = new Uri(baseAddress);
     }
 
-    private Task<HttpResponseMessage> SendPreflightAsync(string origin)
+    private async Task<HttpResponseMessage> SendPreflightAsync(string origin)
     {
         // A browser never sends the API key on a preflight.
-        HttpRequestMessage request = new(HttpMethod.Options, "/api/v1/clients");
+        using HttpRequestMessage request = new(HttpMethod.Options, "/api/v1/clients");
         request.Headers.TryAddWithoutValidation("Origin", origin);
         request.Headers.TryAddWithoutValidation("Access-Control-Request-Method", "GET");
         request.Headers.TryAddWithoutValidation("Access-Control-Request-Headers", ApiKeyAuthorization.HeaderName);
-        return _client.SendAsync(request);
+        return await _client.SendAsync(request);
     }
 
-    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? key, string? origin)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? key, string? origin)
     {
-        HttpRequestMessage request = new(method, path);
+        using HttpRequestMessage request = new(method, path);
         if (key is not null)
         {
             request.Headers.TryAddWithoutValidation(ApiKeyAuthorization.HeaderName, key);
@@ -271,7 +271,7 @@ public sealed class HttpSecurityTests : DatabaseTest
             request.Headers.TryAddWithoutValidation("Origin", origin);
         }
 
-        return _client.SendAsync(request);
+        return await _client.SendAsync(request);
     }
 
     private static IConfiguration CreateConfiguration(params string[] origins) =>
