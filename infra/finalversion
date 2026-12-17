@@ -224,6 +224,8 @@ _deploy_config_written=false
 
 # Restore the previous deployment. Safe to call more than once.
 rollback_deploy() {
+  # Ignore further signals so cleanup cannot be interrupted half-way.
+  trap '' INT TERM
   if [[ -n $_deploy_backup && -f $_deploy_backup ]]; then
     mv "$_deploy_backup" "$_deploy_existing"
     nginx_reload >/dev/null 2>&1 || true
@@ -235,6 +237,7 @@ rollback_deploy() {
   if [[ -n $_deploy_container ]]; then
     docker stop --time 30 "$_deploy_container" >/dev/null 2>&1 || true
     docker rm -f "$_deploy_container" >/dev/null 2>&1 || true
+    _deploy_container=""
   fi
   if [[ $_deploy_old_was_running == true && -n $_deploy_old_container ]]; then
     docker start "$_deploy_old_container" >/dev/null 2>&1 || true
@@ -274,8 +277,8 @@ run_deploy() {
   # Any failure or termination from here on restores it.
   trap 'rollback_deploy; exit 143' INT TERM
   if [[ -n $old_container && $(docker inspect --format '{{.State.Status}}' "$old_container" 2>/dev/null || true) == running ]]; then
-    docker stop --time 30 "$old_container" >/dev/null
     _deploy_old_was_running=true
+    docker stop --time 30 "$old_container" >/dev/null
   fi
 
   if ! docker run --detach --name "$container" --network "$network" \
