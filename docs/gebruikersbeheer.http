@@ -1,0 +1,96 @@
+@host = http://localhost:5263
+@base = {{host}}/api/v2
+
+# De beheerkey uit CARGOHUB_ADMIN_API_KEY (zie docs/gebruikersbeheer.md)
+@key_admin = <beheerkey>
+
+##############################################
+### ROLES
+##############################################
+
+### Alle rollen
+GET {{base}}/roles
+API_KEY: {{key_admin}}
+
+### Eén rol
+GET {{base}}/roles/4
+API_KEY: {{key_admin}}
+
+### Rol aanmaken
+POST {{base}}/roles
+API_KEY: {{key_admin}}
+Content-Type: application/json
+
+{
+  "name": "shift_lead",
+  "description": "Plant transfers en corrigeert voorraad",
+  "permissions": [
+    { "resource": "transfers", "method": "get" },
+    { "resource": "transfers", "method": "post" },
+    { "resource": "inventories", "method": "put" }
+  ]
+}
+
+### Rol vervangen (alle rechten worden vervangen)
+PUT {{base}}/roles/8
+API_KEY: {{key_admin}}
+Content-Type: application/json
+
+{
+  "name": "shift_lead",
+  "permissions": [
+    { "resource": "transfers", "method": "get" }
+  ]
+}
+
+### Rol verwijderen (409 zolang gebruikers hem hebben)
+DELETE {{base}}/roles/8
+API_KEY: {{key_admin}}
+
+##############################################
+### USERS
+##############################################
+
+### Alle gebruikers
+GET {{base}}/users
+API_KEY: {{key_admin}}
+
+### Eén gebruiker
+GET {{base}}/users/1
+API_KEY: {{key_admin}}
+
+### Gebruiker aanmaken (het antwoord bevat eenmalig api_key)
+POST {{base}}/users
+API_KEY: {{key_admin}}
+Content-Type: application/json
+
+{
+  "username": "j.jansen",
+  "display_name": "Jan Jansen",
+  "email": "j.jansen@example.com",
+  "role_ids": [4]
+}
+
+### Gebruiker vervangen en blokkeren
+PUT {{base}}/users/1
+API_KEY: {{key_admin}}
+Content-Type: application/json
+
+{
+  "username": "j.jansen",
+  "display_name": "Jan Jansen",
+  "is_active": false,
+  "role_ids": [4, 6]
+}
+
+### Nieuwe API-key (de oude werkt direct niet meer)
+POST {{base}}/users/1/api-key
+API_KEY: {{key_admin}}
+
+### Gebruiker verwijderen
+DELETE {{base}}/users/1
+API_KEY: {{key_admin}}
+
+### Legacy-key: 403
+GET {{base}}/users
+API_KEY: f4a5c6i7l8i9t0y1m2a3n4a5g6
