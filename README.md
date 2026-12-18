@@ -64,6 +64,12 @@ Alle routes onder `/api/v1` vragen een API-key in de header `API_KEY`, net als d
 curl -H "API_KEY: <key>" http://localhost:5263/api/v1/warehouses
 ```
 
+Gebruikers en rollen beheer je via `/api/v2/users` en `/api/v2/roles` met de beheerkey uit de omgevingsvariabele `CARGOHUB_ADMIN_API_KEY` (minimaal 32 tekens). Zonder die variabele kan niemand gebruikers beheren. Zie [docs/gebruikersbeheer.md](docs/gebruikersbeheer.md).
+
+```bash
+export CARGOHUB_ADMIN_API_KEY="$(openssl rand -base64 32)"
+```
+
 Adres- en contactgegevens van klanten en leveranciers staan versleuteld in de database. Lokaal (`Development`) gebruikt de applicatie een vaste ontwikkelsleutel. In productie komt de sleutel uit de omgevingsvariabele `CARGOHUB_ENCRYPTION_KEY`; zie [docs/deployment.md](docs/deployment.md).
 
 <details>

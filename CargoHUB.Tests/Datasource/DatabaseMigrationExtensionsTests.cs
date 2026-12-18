@@ -185,6 +185,52 @@ public sealed class DatabaseMigrationExtensionsTests
         StringAssert.Contains(plan, "IX_Orders_client_id");
     }
 
+    // The first six roles must give a person exactly the rights of the legacy app they used.
+    [DataTestMethod]
+    [DataRow("facility_manager", "facility_management")]
+    [DataRow("receiving_clerk", "receiving_station")]
+    [DataRow("shipping_clerk", "shipping_station")]
+    [DataRow("order_picker", "order_picker")]
+    [DataRow("warehouse_operator", "smartglass_reader")]
+    [DataRow("analyst", "analytics_dashboard")]
+    public async Task SeedsRolesWithTheRightsOfTheLegacyAppsAsync(string roleName, string app)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using ServiceProvider services = await MigrateAsync(connection);
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        CargoHubDbContext context = scope.ServiceProvider.GetRequiredService<CargoHubDbContext>();
+
+        Role role = await context.Roles.Include(stored => stored.Permissions).SingleAsync(stored => stored.Name == roleName);
+        ApiKey apiKey = await context.ApiKeys.Include(stored => stored.Permissions).SingleAsync(stored => stored.App == app);
+
+        CollectionAssert.AreEquivalent(
+            apiKey.Permissions.Select(permission => $"{permission.Resource}:{permission.Method}").ToList(),
+            role.Permissions.Select(permission => $"{permission.Resource}:{permission.Method}").ToList());
+        Assert.IsFalse(string.IsNullOrWhiteSpace(role.Description));
+    }
+
+    [TestMethod]
+    public async Task SeedsAUserAdminRoleThatOnlyManagesUsersAndRolesAsync()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using ServiceProvider services = await MigrateAsync(connection);
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        CargoHubDbContext context = scope.ServiceProvider.GetRequiredService<CargoHubDbContext>();
+
+        Assert.AreEqual(7, await context.Roles.CountAsync());
+        Assert.AreEqual(0, await context.Users.CountAsync());
+        Role role = await context.Roles.Include(stored => stored.Permissions).SingleAsync(stored => stored.Name == "user_admin");
+        CollectionAssert.AreEquivalent(
+            new[] { "users:get", "users:post", "users:put", "users:delete", "roles:get", "roles:post", "roles:put", "roles:delete" },
+            role.Permissions.Select(permission => $"{permission.Resource}:{permission.Method}").ToArray());
+
+        // No legacy app may manage users.
+        Assert.IsFalse(await context.Set<ApiKeyPermission>()
+            .AnyAsync(permission => permission.Resource == "users" || permission.Resource == "roles"));
+    }
+
     [TestMethod]
     public async Task AddingTheOriginalReferenceKeepsExistingOrdersAsync()
     {

@@ -1,6 +1,7 @@
 using CargoHUB.Models;
 using CargoHUB.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CargoHUB.Datasource;
 
@@ -28,6 +29,9 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
 
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
 
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Role> Roles => Set<Role>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -53,6 +57,70 @@ public sealed class CargoHubDbContext(DbContextOptions<CargoHubDbContext> option
             entity.HasIndex(permission => new { permission.ApiKeyId, permission.Resource, permission.Method }).IsUnique();
             entity.Property(permission => permission.Id).HasColumnName("id");
             entity.Property(permission => permission.ApiKeyId).HasColumnName("api_key_id");
+            entity.Property(permission => permission.Resource).HasColumnName("resource").IsRequired();
+            entity.Property(permission => permission.Method).HasColumnName("method").IsRequired();
+        });
+
+        // Display name and email are personal data and are stored encrypted, like the contact
+        // details of clients. The username stays readable because it has to be unique.
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.ToTable("Users");
+            entity.HasKey(user => user.Id);
+            entity.HasIndex(user => user.Username).IsUnique();
+            entity.HasIndex(user => user.ApiKeyHash).IsUnique();
+            entity.Property(user => user.Id).HasColumnName("id");
+            entity.Property(user => user.Username).HasColumnName("username").IsRequired();
+            entity.Property(user => user.DisplayName).HasColumnName("display_name").HasConversion(PersonalDataCipher.Converter).IsRequired();
+            // Same converter instance as the other columns, so EncryptPersonalDataAsync finds it.
+            entity.Property(user => user.Email).HasColumnName("email").HasConversion((ValueConverter)PersonalDataCipher.Converter);
+            entity.Property(user => user.ApiKeyHash).HasColumnName("api_key_hash").IsRequired();
+            entity.Property(user => user.IsActive).HasColumnName("is_active").IsRequired();
+            entity.Property(user => user.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(user => user.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasMany(user => user.Roles)
+                .WithOne()
+                .HasForeignKey(userRole => userRole.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserRole>(entity =>
+        {
+            entity.ToTable("UserRoles");
+            entity.HasKey(userRole => new { userRole.UserId, userRole.RoleId });
+            // The key covers lookups by user; this one covers "is this role still in use".
+            entity.HasIndex(userRole => userRole.RoleId);
+            entity.Property(userRole => userRole.UserId).HasColumnName("user_id");
+            entity.Property(userRole => userRole.RoleId).HasColumnName("role_id");
+            entity.HasOne(userRole => userRole.Role)
+                .WithMany()
+                .HasForeignKey(userRole => userRole.RoleId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Role>(entity =>
+        {
+            entity.ToTable("Roles");
+            entity.HasKey(role => role.Id);
+            entity.HasIndex(role => role.Name).IsUnique();
+            entity.Property(role => role.Id).HasColumnName("id");
+            entity.Property(role => role.Name).HasColumnName("name").IsRequired();
+            entity.Property(role => role.Description).HasColumnName("description");
+            entity.Property(role => role.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(role => role.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasMany(role => role.Permissions)
+                .WithOne()
+                .HasForeignKey(permission => permission.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RolePermission>(entity =>
+        {
+            entity.ToTable("RolePermissions");
+            entity.HasKey(permission => permission.Id);
+            entity.HasIndex(permission => new { permission.RoleId, permission.Resource, permission.Method }).IsUnique();
+            entity.Property(permission => permission.Id).HasColumnName("id");
+            entity.Property(permission => permission.RoleId).HasColumnName("role_id");
             entity.Property(permission => permission.Resource).HasColumnName("resource").IsRequired();
             entity.Property(permission => permission.Method).HasColumnName("method").IsRequired();
         });
