@@ -23,7 +23,6 @@ public sealed partial class UserLogic
 
     public User? GetById(int id) => id > 0 ? _dataAccess.GetById(id) : null;
 
-    // Creates the user with a new personal API key. The key is returned once and only its hash is stored.
     public (User User, string ApiKey) Add(User user)
     {
         Validate(user);
@@ -42,9 +41,7 @@ public sealed partial class UserLogic
         return (_dataAccess.GetById(user.Id)!, apiKey);
     }
 
-    // Replaces the user and all of its roles; the API key stays the same. Without isActive the
-    // user keeps its current state. Returns null when the user does not exist.
-    public User? Update(int id, User user, bool? isActive = null)
+    public User? Update(int id, User user, bool? isActive)
     {
         if (id <= 0)
         {
@@ -71,7 +68,6 @@ public sealed partial class UserLogic
         return _dataAccess.GetById(id);
     }
 
-    // Gives the user a new API key; the old one stops working. Returns null when the user does not exist.
     public string? RotateApiKey(int id)
     {
         if (id <= 0)
@@ -83,7 +79,6 @@ public sealed partial class UserLogic
         return _dataAccess.UpdateApiKeyHash(id, ApiKeyHasher.Hash(apiKey), DateTime.UtcNow) ? apiKey : null;
     }
 
-    // Removes the user with its personal data. To only block a user, set is_active to false instead.
     public void Remove(int id)
     {
         if (id <= 0)
@@ -113,7 +108,7 @@ public sealed partial class UserLogic
             throw new ArgumentException($"display_name cannot be longer than {MaxDisplayNameLength} characters.");
         }
 
-        // Optional. Not unique: it is contact information, not a way to log in.
+        // Not unique: email is contact information, not a login.
         user.Email = string.IsNullOrWhiteSpace(user.Email) ? null : user.Email.Trim();
         if (user.Email is not null)
         {
@@ -129,11 +124,13 @@ public sealed partial class UserLogic
             throw new ArgumentException("role_ids is required.");
         }
 
-        IReadOnlySet<int> existingRoleIds = _roleAccess.ExistingIds(user.Roles.Select(userRole => userRole.RoleId));
+        IReadOnlySet<int> existingRoleIds = _roleAccess.ExistingIds(
+            user.Roles.Where(userRole => userRole is not null).Select(userRole => userRole.RoleId));
         var roleIds = new HashSet<int>();
         for (int index = 0; index < user.Roles.Count; index++)
         {
-            int roleId = user.Roles[index].RoleId;
+            UserRole userRole = user.Roles[index] ?? throw new ArgumentException($"role_ids[{index}] is required.");
+            int roleId = userRole.RoleId;
             Validation.Reference(roleId, $"role_ids[{index}]", existingRoleIds.Contains);
             if (!roleIds.Add(roleId))
             {

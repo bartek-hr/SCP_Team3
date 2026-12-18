@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace CargoHUB.Models.V2;
 
-// A user as the API returns it. The hash of the API key is never part of it.
 public class UserResponse
 {
     [JsonPropertyName("id")]
@@ -57,8 +56,6 @@ public sealed class UserRoleResponse
     public string Name { get; set; } = string.Empty;
 }
 
-// Response of POST /api/v2/users: the new user with its personal API key. This is the only
-// time the key is shown; only its hash is stored.
 public sealed class CreatedUserResponse : UserResponse
 {
     [JsonPropertyName("api_key")]
@@ -72,7 +69,6 @@ public sealed class CreatedUserResponse : UserResponse
     }
 }
 
-// Response of POST /api/v2/users/{id}/api-key. The old key stops working.
 public sealed class ApiKeyResponse
 {
     [JsonPropertyName("user_id")]

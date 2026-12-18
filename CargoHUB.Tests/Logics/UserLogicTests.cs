@@ -101,6 +101,10 @@ public sealed class UserLogicTests : DatabaseTest
         AssertInvalid(() => Logic.Add(TestData.CreateUser(username: "p.pieters", roleIds: [1, 99])), "role_ids[1] 99 does not exist.");
         AssertInvalid(() => Logic.Add(TestData.CreateUser(username: "p.pieters", roleIds: [1, 1])), "role 1 appears more than once in role_ids.");
 
+        User withNullRole = TestData.CreateUser(username: "p.pieters");
+        withNullRole.Roles.Add(null!);
+        AssertInvalid(() => Logic.Add(withNullRole), "role_ids[0] is required.");
+
         User withoutList = TestData.CreateUser(username: "p.pieters");
         withoutList.Roles = null!;
         AssertInvalid(() => Logic.Add(withoutList), "role_ids is required.");
@@ -119,7 +123,7 @@ public sealed class UserLogicTests : DatabaseTest
         User update = TestData.CreateUser(username: "jan.jansen", roleIds: [2]);
         update.Email = null;
 
-        User? stored = Logic.Update(1, update);
+        User? stored = Logic.Update(1, update, isActive: null);
 
         Assert.IsNotNull(stored);
         Assert.AreEqual("jan.jansen", stored.Username);
@@ -135,7 +139,7 @@ public sealed class UserLogicTests : DatabaseTest
     public void UpdateOnlyChangesTheActiveStateWhenItIsGiven()
     {
         Assert.IsFalse(Logic.Update(1, TestData.CreateUser(roleIds: [1]), isActive: false)!.IsActive);
-        Assert.IsFalse(Logic.Update(1, TestData.CreateUser(roleIds: [1]))!.IsActive);
+        Assert.IsFalse(Logic.Update(1, TestData.CreateUser(roleIds: [1]), isActive: null)!.IsActive);
         Assert.IsTrue(Logic.Update(1, TestData.CreateUser(roleIds: [1]), isActive: true)!.IsActive);
     }
 
@@ -144,8 +148,8 @@ public sealed class UserLogicTests : DatabaseTest
     {
         Logic.Add(TestData.CreateUser(username: "p.pieters"));
 
-        AssertConflict(() => Logic.Update(1, TestData.CreateUser(username: "p.pieters")), "A user with username p.pieters already exists.");
-        Assert.IsNull(Logic.Update(999, TestData.CreateUser(username: "someone")));
+        AssertConflict(() => Logic.Update(1, TestData.CreateUser(username: "p.pieters"), isActive: null), "A user with username p.pieters already exists.");
+        Assert.IsNull(Logic.Update(999, TestData.CreateUser(username: "someone"), isActive: null));
     }
 
     [TestMethod]

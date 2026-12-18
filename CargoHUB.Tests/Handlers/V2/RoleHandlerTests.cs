@@ -105,6 +105,21 @@ public sealed class RoleHandlerTests : HandlerTest
         Assert.AreEqual(0, Context.Roles.Count());
     }
 
+    [TestMethod]
+    public async Task DeleteOfAnAssignedRoleGetsConflictProblemDetailsAsync()
+    {
+        Context.Users.Add(TestData.CreateUser(1, "j.jansen", 1));
+        Context.SaveChanges();
+        Context.ChangeTracker.Clear();
+
+        await using WebApplication app = CreateApplication();
+
+        await AssertProblemAsync(
+            await InvokeAsync(app, "/api/v2/roles/{id}", "1", method: "DELETE"),
+            409, "Role 1 is still assigned to users.");
+        Assert.AreEqual(1, Context.Roles.Count());
+    }
+
     private WebApplication CreateApplication() => CreateApplication(services =>
     {
         services.AddScoped<RoleAccess>();

@@ -34,7 +34,6 @@ public sealed partial class RoleLogic
         return _dataAccess.GetById(role.Id)!;
     }
 
-    // Replaces the role and all of its rights. Returns null when the role does not exist.
     public Role? Update(int id, Role role)
     {
         if (id <= 0)
@@ -76,8 +75,6 @@ public sealed partial class RoleLogic
         _dataAccess.Remove(id);
     }
 
-    // Names and rights are stored lowercase, like the rights of the legacy API keys, so
-    // "Orders"/"GET" and "orders"/"get" cannot end up as two different rights.
     private static void Validate(Role role)
     {
         ArgumentNullException.ThrowIfNull(role);
@@ -98,7 +95,7 @@ public sealed partial class RoleLogic
         var rights = new HashSet<(string, string)>();
         for (int index = 0; index < role.Permissions.Count; index++)
         {
-            RolePermission permission = role.Permissions[index];
+            RolePermission permission = role.Permissions[index] ?? throw new ArgumentException($"permissions[{index}] is required.");
             Validation.Required(permission.Resource, $"permissions[{index}].resource");
             Validation.Required(permission.Method, $"permissions[{index}].method");
             permission.Resource = permission.Resource.Trim().ToLowerInvariant();

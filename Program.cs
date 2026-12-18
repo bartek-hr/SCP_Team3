@@ -131,7 +131,6 @@ app.UseApiKeyAuthorization();
 
 await app.Services.ApplyMigrationsAsync();
 await app.Services.EncryptPersonalDataAsync();
-// The key for user management comes from the environment as well; without it nobody can manage users.
 await app.Services.SyncAdminApiKeyAsync(builder.Configuration[AdminApiKey.EnvironmentVariable]);
 
 app.MapGet("/swagger", () => Results.File(swaggerUiIndexPath, "text/html"))

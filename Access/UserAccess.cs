@@ -28,7 +28,6 @@ public sealed class UserAccess
             .ThenInclude(userRole => userRole.Role)
             .SingleOrDefault(user => user.Id == id);
 
-    // Usernames are stored lowercase, so this comparison is case-insensitive in practice.
     public bool UsernameExists(string username, int exceptId = 0) =>
         _context.Users.Any(user => user.Username == username && user.Id != exceptId);
 
@@ -38,7 +37,6 @@ public sealed class UserAccess
         _context.SaveChanges();
     }
 
-    // The API key hash is left alone; it only changes through UpdateApiKeyHash.
     public void Update(int id, User user)
     {
         User? existingUser = _context.Users

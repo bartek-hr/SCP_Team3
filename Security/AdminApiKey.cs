@@ -4,9 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CargoHUB.Security;
 
-// The key of the app that manages users and roles through /api/v2/users and /api/v2/roles.
-// Unlike the legacy keys it is never in the repository: it comes from the environment and
-// only its hash is stored, as an app in ApiKeys, so ApiKeyAuthorization handles it like any other key.
+// Synced into ApiKeys so ApiKeyAuthorization handles the admin key like any other app.
 public static class AdminApiKey
 {
     public const string EnvironmentVariable = "CARGOHUB_ADMIN_API_KEY";
@@ -16,10 +14,8 @@ public static class AdminApiKey
     public const int MinimumLength = 32;
 
     private static readonly string[] Resources = ["users", "roles"];
-    private static readonly string[] Methods = ["get", "post", "put", "delete"];
 
-    // Runs at startup, after the migrations. Without a key the app is removed, so a key that was
-    // set once stops working as soon as it is taken out of the environment. A new key replaces the old one.
+    // Removes the app when unset so a previously configured key stops working.
     public static async Task SyncAdminApiKeyAsync(this IServiceProvider services, string? key)
     {
         await using var scope = services.CreateAsyncScope();
@@ -40,6 +36,7 @@ public static class AdminApiKey
             return;
         }
 
+        key = key.Trim();
         if (key.Length < MinimumLength)
         {
             throw new InvalidOperationException(
@@ -61,9 +58,9 @@ public static class AdminApiKey
 
         apiKey.KeyHash = keyHash;
 
-        // Only add and remove the differences, so an unchanged right is never deleted and inserted again.
+        // Diff instead of replacing to avoid hitting the unique index on (api_key_id, resource, method).
         (string Resource, string Method)[] rights = Resources
-            .SelectMany(resource => Methods.Select(method => (resource, method)))
+            .SelectMany(resource => ApiResources.Methods.Select(method => (resource, method)))
             .ToArray();
         apiKey.Permissions.RemoveAll(permission => !rights.Contains((permission.Resource, permission.Method)));
         foreach ((string resource, string method) in rights)

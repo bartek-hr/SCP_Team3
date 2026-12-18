@@ -91,6 +91,10 @@ public sealed class RoleLogicTests : DatabaseTest
             () => Logic.Add(TestData.CreateRole(name: "guest", rights: [("orders", "get"), ("ORDERS", "GET")])),
             "get on orders appears more than once in permissions.");
 
+        Role withNullRight = TestData.CreateRole(name: "guest");
+        withNullRight.Permissions.Add(null!);
+        AssertInvalid(() => Logic.Add(withNullRight), "permissions[0] is required.");
+
         Role withoutList = TestData.CreateRole(name: "guest");
         withoutList.Permissions = null!;
         AssertInvalid(() => Logic.Add(withoutList), "permissions is required.");

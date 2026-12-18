@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace CargoHUB.Models.V2;
 
-// Body of POST and PUT /api/v2/roles. PUT replaces the role, including all of its rights.
 public sealed class RoleRequest
 {
     [Required]

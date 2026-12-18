@@ -112,6 +112,27 @@ public sealed class AdminApiKeyTests : DatabaseTest
     }
 
     [TestMethod]
+    public async Task AShortKeyPaddedWithWhitespaceIsRejectedAsync()
+    {
+        string padded = $"   {new string('a', AdminApiKey.MinimumLength - 1)}   ";
+
+        InvalidOperationException exception = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+            () => _services.SyncAdminApiKeyAsync(padded));
+
+        StringAssert.Contains(exception.Message, AdminApiKey.EnvironmentVariable);
+        Assert.IsNull(FindAdminApp());
+    }
+
+    [TestMethod]
+    public async Task LeadingAndTrailingWhitespaceIsTrimmedBeforeHashingAsync()
+    {
+        await _services.SyncAdminApiKeyAsync($"  {Key}\n");
+
+        ApiKey stored = FindAdminApp()!;
+        Assert.AreEqual(ApiKeyHasher.Hash(Key), stored.KeyHash);
+    }
+
+    [TestMethod]
     public async Task TheKeyOfAnotherAppIsRejectedAsync()
     {
         await Assert.ThrowsExceptionAsync<InvalidOperationException>(

@@ -29,7 +29,6 @@ public sealed class RoleAccess
     public bool NameExists(string name, int exceptId = 0) =>
         _context.Roles.Any(role => role.Name == name && role.Id != exceptId);
 
-    // Looks up all ids in one query, so a long list does not cost one query per role.
     public IReadOnlySet<int> ExistingIds(IEnumerable<int> ids)
     {
         int[] wanted = ids.Distinct().ToArray();
