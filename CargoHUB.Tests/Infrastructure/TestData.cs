@@ -179,4 +179,16 @@ internal static class TestData
         CreatedAt = CreatedAt,
         UpdatedAt = UpdatedAt,
     };
+
+    public static Role CreateRole(int id = 0, string name = "picker", params (string Resource, string Method)[] rights) => new()
+    {
+        Id = id,
+        Name = name,
+        Description = "Test role",
+        CreatedAt = CreatedAt,
+        UpdatedAt = UpdatedAt,
+        Permissions = rights
+            .Select(right => new RolePermission { Resource = right.Resource, Method = right.Method })
+            .ToList(),
+    };
 }
