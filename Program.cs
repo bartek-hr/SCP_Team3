@@ -66,6 +66,8 @@ builder.Services.AddScoped<ItemAccess>();
 builder.Services.AddScoped<ItemLogic>();
 builder.Services.AddScoped<RoleAccess>();
 builder.Services.AddScoped<RoleLogic>();
+builder.Services.AddScoped<UserAccess>();
+builder.Services.AddScoped<UserLogic>();
 
 // Production traffic can reach the app only through the local nginx proxy, which
 // sets the original scheme and client IP. App containers have no published ports.

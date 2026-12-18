@@ -1,4 +1,5 @@
 using CargoHUB.Models;
+using CargoHUB.Security;
 
 namespace CargoHUB.Tests.Infrastructure;
 
@@ -190,5 +191,18 @@ internal static class TestData
         Permissions = rights
             .Select(right => new RolePermission { Resource = right.Resource, Method = right.Method })
             .ToList(),
+    };
+
+    public static User CreateUser(int id = 0, string username = "j.jansen", params int[] roleIds) => new()
+    {
+        Id = id,
+        Username = username,
+        DisplayName = "Jan Jansen",
+        Email = "j.jansen@example.com",
+        ApiKeyHash = ApiKeyHasher.Hash($"personal-key-of-{username}"),
+        IsActive = true,
+        CreatedAt = CreatedAt,
+        UpdatedAt = UpdatedAt,
+        Roles = roleIds.Select(roleId => new UserRole { RoleId = roleId }).ToList(),
     };
 }
