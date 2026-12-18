@@ -491,6 +491,10 @@ namespace CargoHUB.Migrations
                         .HasColumnName("order_status")
                         .HasJsonPropertyName("order_status");
 
+                    b.Property<string>("OriginalReference")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("original_reference");
+
                     b.Property<string>("Reference")
                         .IsRequired()
                         .HasColumnType("TEXT")
