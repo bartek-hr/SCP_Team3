@@ -51,6 +51,8 @@ When upgrading an existing Pi installation before the first encrypted deployment
 
 API keys are stored as SHA-256 hashes in the `ApiKeys` table. Clients send their key in the `API_KEY` header; `infra/nginx/nginx.conf` sets `underscores_in_headers on` so nginx forwards it.
 
+To allow cross-origin browser requests, add allowlist entries to `/etc/finalversion/app.env`, for example `Cors__AllowedOrigins__0=https://app.example.com`. `appsettings.json` defaults to an empty list (`[]`) and a wildcard `*` is rejected at startup in every environment. Because `finalversion` passes this file with `--env-file` to every container (`main`, `dev`, and `pr-*`), an origin set here applies to all Pi environments.
+
 ## Cloudflare Tunnel setup
 
 Perform these account actions from a PC authenticated to Cloudflare:

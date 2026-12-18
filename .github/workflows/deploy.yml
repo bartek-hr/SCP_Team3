@@ -23,7 +23,7 @@ jobs:
     # This runner is privileged through Docker. Restrict this workflow to protected
     # branches and a runner group that is unavailable to public/fork PR workflows.
     runs-on: [self-hosted, finalversion]
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
