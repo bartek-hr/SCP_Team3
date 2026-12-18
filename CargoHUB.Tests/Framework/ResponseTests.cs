@@ -95,5 +95,25 @@ public sealed class ResponseTests
         Assert.AreEqual("amount must be greater than 0.", document.RootElement.GetProperty("detail").GetString());
     }
 
+    [DataTestMethod]
+    [DataRow(StatusCodes.Status400BadRequest, "Bad Request")]
+    [DataRow(StatusCodes.Status409Conflict, "Conflict")]
+    public async Task TypedResponsesCanExplainAnErrorAsync(int status, string title)
+    {
+        var context = HttpContextTestHelpers.CreateContext();
+        Response<Payload> response = status == StatusCodes.Status400BadRequest
+            ? Response<Payload>.BadRequest("name is required.")
+            : Response<Payload>.Conflict("name is required.");
+
+        await response.ExecuteAsync(context);
+
+        Assert.AreEqual(status, context.Response.StatusCode);
+        Assert.IsNull(response.Body);
+        Assert.AreEqual("application/problem+json", context.Response.ContentType);
+        using var document = JsonDocument.Parse(await HttpContextTestHelpers.ReadResponseBodyAsync(context));
+        Assert.AreEqual(title, document.RootElement.GetProperty("title").GetString());
+        Assert.AreEqual("name is required.", document.RootElement.GetProperty("detail").GetString());
+    }
+
     private sealed record Payload(string Name, int Count);
 }
