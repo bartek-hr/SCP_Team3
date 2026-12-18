@@ -19,6 +19,11 @@ public sealed class Order
     [JsonPropertyName("reference")]
     public string Reference { get; set; } = string.Empty;
 
+    // The order number before renumbering (#86); null means the order was never renumbered.
+    // Not part of the V1 contract, so clients cannot read or change it.
+    [JsonIgnore]
+    public string? OriginalReference { get; set; }
+
     [JsonPropertyName("customer_po_number")]
     public string CustomerPoNumber { get; set; } = string.Empty;
 

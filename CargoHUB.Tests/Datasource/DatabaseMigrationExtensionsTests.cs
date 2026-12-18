@@ -3,6 +3,8 @@ using CargoHUB.Models;
 using CargoHUB.Tests.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -181,6 +183,50 @@ public sealed class DatabaseMigrationExtensionsTests
         }
 
         StringAssert.Contains(plan, "IX_Orders_client_id");
+    }
+
+    [TestMethod]
+    public async Task AddingTheOriginalReferenceKeepsExistingOrdersAsync()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var context = new CargoHubDbContext(
+            new DbContextOptionsBuilder<CargoHubDbContext>().UseSqlite(connection).Options);
+        IMigrator migrator = context.GetService<IMigrator>();
+
+        await migrator.MigrateAsync("AddQueryIndexes");
+        List<string> before = await ReadOrdersAsync(connection);
+        Assert.AreEqual(4854, before.Count);
+
+        await migrator.MigrateAsync("AddOrderOriginalReference");
+        CollectionAssert.AreEqual(before, await ReadOrdersAsync(connection));
+        Assert.IsFalse(await context.Orders.AnyAsync(order => order.OriginalReference != null));
+        Assert.AreEqual(26498, await context.OrderItems.CountAsync());
+
+        // 854 order numbers are used by two different orders; #86 renumbers those.
+        Assert.AreEqual(854, await context.Orders.GroupBy(order => order.Reference).CountAsync(group => group.Count() > 1));
+
+        await migrator.MigrateAsync("AddQueryIndexes");
+        CollectionAssert.AreEqual(before, await ReadOrdersAsync(connection));
+        Assert.AreEqual(26498, await context.OrderItems.CountAsync());
+    }
+
+    private static async Task<List<string>> ReadOrdersAsync(SqliteConnection connection)
+    {
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, client_id, order_date, request_date, reference, customer_po_number, order_status,
+                   shipping_notes, warehouse_id, ship_to_client_id, bill_to_client_id, created_at, updated_at
+            FROM Orders ORDER BY id
+            """;
+        var rows = new List<string>();
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(string.Join("|", Enumerable.Range(0, reader.FieldCount).Select(reader.GetValue)));
+        }
+
+        return rows;
     }
 
     private static async Task<ServiceProvider> MigrateAsync(SqliteConnection connection)

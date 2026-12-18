@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CargoHUB.Access;
 using CargoHUB.Logics;
 using CargoHUB.Models;
@@ -30,6 +31,32 @@ public sealed class OrderHandlerTests : HandlerTest
 
         Assert.AreEqual(201, (await InvokeAsync(app, "/api/v1/orders", body: body, method: "POST")).Response.StatusCode);
         Assert.AreEqual(1, Context.OrderItems.Count(item => item.OrderId == 9001));
+    }
+
+    [TestMethod]
+    public async Task OriginalReferenceIsKeptOnUpdateAndHiddenFromV1Async()
+    {
+        Context.Orders.Find(2)!.OriginalReference = "ORD-000001";
+        Context.SaveChanges();
+        Context.ChangeTracker.Clear();
+        await using WebApplication app = CreateApplication();
+
+        JsonObject order = JsonSerializer.SerializeToNode(TestData.CreateOrder(2))!.AsObject();
+        Assert.IsFalse(order.ContainsKey("original_reference"));
+        Assert.IsFalse(order.ContainsKey("OriginalReference"));
+
+        // A client cannot overwrite the stored number, not even by sending the field.
+        order["reference"] = "ORD-CHANGED";
+        order["original_reference"] = "HACKED";
+        order["OriginalReference"] = "HACKED";
+        Assert.AreEqual(
+            200,
+            (await InvokeAsync(app, "/api/v1/orders/{id}", "2", order.ToJsonString(), "PUT")).Response.StatusCode);
+
+        Context.ChangeTracker.Clear();
+        Order stored = Context.Orders.Single(row => row.Id == 2);
+        Assert.AreEqual("ORD-CHANGED", stored.Reference);
+        Assert.AreEqual("ORD-000001", stored.OriginalReference);
     }
 
     [TestMethod]
