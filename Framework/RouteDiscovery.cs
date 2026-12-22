@@ -9,6 +9,9 @@ namespace CargoHUB.Framework;
 public static class RouteDiscovery
 {
     private const string HandlersNamespace = "CargoHUB.Handlers";
+    private static readonly Regex VersionedHandlersNamespacePattern = new(
+        @"^CargoHUB\.Handlers\.V(?<version>[1-9][0-9]*)$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex RouteParameterPattern = new(
         @"\{(?<name>[^}:]+)(?::(?<constraint>[^}]+))?\}",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -36,6 +39,8 @@ public static class RouteDiscovery
 
                 foreach (var route in method.GetCustomAttributes<RouteAttribute>(inherit: true))
                 {
+                    ValidateHandlerNamespaceVersion(handlerType, route);
+
                     var endpoint = app.MapMethods(
                         GetVersionedTemplate(route),
                         [route.Verb],
@@ -50,8 +55,7 @@ public static class RouteDiscovery
                             cancellationToken,
                             method,
                             route,
-                            discoveredRoute.Describe,
-                            routeMiddlewares));
+                            discoveredRoute.Describe));
                 }
             }
         }
@@ -76,6 +80,31 @@ public static class RouteDiscovery
             .Where(method => method.GetCustomAttributes<RouteAttribute>(inherit: true).Any());
 
     internal static string GetDocumentName(int version) => $"v{version}";
+
+    private static void ValidateHandlerNamespaceVersion(Type handlerType, RouteAttribute route)
+    {
+        var ns = handlerType.Namespace;
+        if (string.Equals(ns, HandlersNamespace, StringComparison.Ordinal))
+        {
+            if (route.Version != 1)
+            {
+                throw new InvalidOperationException(
+                    $"Handler '{handlerType.FullName}' in namespace '{ns}' cannot declare a v{route.Version} route '{route.Template}'. Place v{route.Version} handlers in '{HandlersNamespace}.V{route.Version}' or set version: 1.");
+            }
+            return;
+        }
+
+        if (ns is not null)
+        {
+            var match = VersionedHandlersNamespacePattern.Match(ns);
+            if (match.Success && int.TryParse(match.Groups["version"].Value, out var namespaceVersion) &&
+                route.Version != namespaceVersion)
+            {
+                throw new InvalidOperationException(
+                    $"Handler '{handlerType.FullName}' in namespace '{ns}' cannot declare a v{route.Version} route '{route.Template}'. Use version: {namespaceVersion} or move the handler to the matching namespace.");
+            }
+        }
+    }
 
     private static string GetVersionedTemplate(RouteAttribute route)
     {
@@ -199,8 +228,7 @@ public static class RouteDiscovery
         CancellationToken cancellationToken,
         MethodInfo method,
         RouteAttribute route,
-        DescribeAttribute describe,
-        IReadOnlyList<DiscoveredMiddleware> middlewares)
+        DescribeAttribute describe)
     {
         operation.Summary = describe.Summary;
         operation.Description = describe.Description;

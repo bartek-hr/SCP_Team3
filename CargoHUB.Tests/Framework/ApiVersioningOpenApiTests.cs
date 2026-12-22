@@ -11,6 +11,7 @@ using CargoHUB.Security;
 using CargoHUB.Tests.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,6 +52,7 @@ public sealed class ApiVersioningOpenApiTests : DatabaseTest
         global::Program.AddVersionedOpenApi(builder.Services);
         await using WebApplication app = builder.Build();
         app.MapDiscoveredRoutes();
+        app.MapGet("/ungrouped-check", () => Results.Ok());
         app.MapOpenApi("/openapi/{documentName}.json");
         await app.StartAsync();
 
@@ -66,6 +68,7 @@ public sealed class ApiVersioningOpenApiTests : DatabaseTest
             "v1.json must contain only /api/v1/* paths.");
         Assert.IsFalse(v1Paths.Any(path => path.StartsWith("/api/v2/", StringComparison.Ordinal)),
             "v1.json must not contain /api/v2/* paths.");
+        CollectionAssert.DoesNotContain(v1Paths, "/ungrouped-check");
         CollectionAssert.Contains(v1Paths, "/api/v1/clients");
         CollectionAssert.Contains(v1Paths, "/api/v1/orders");
 
@@ -74,6 +77,7 @@ public sealed class ApiVersioningOpenApiTests : DatabaseTest
             "v2.json must contain only /api/v2/* paths.");
         Assert.IsFalse(v2Paths.Any(path => path.StartsWith("/api/v1/", StringComparison.Ordinal)),
             "v2.json must not contain /api/v1/* paths.");
+        CollectionAssert.DoesNotContain(v2Paths, "/ungrouped-check");
         CollectionAssert.Contains(v2Paths, "/api/v2/users");
         CollectionAssert.Contains(v2Paths, "/api/v2/users/{id}");
         CollectionAssert.Contains(v2Paths, "/api/v2/users/{id}/api-key");
@@ -206,6 +210,29 @@ public sealed class ApiVersioningOpenApiTests : DatabaseTest
         StringAssert.Contains(exception.Message, "v2");
     }
 
+    [TestMethod]
+    public async Task V2HandlerWithoutExplicitV2VersionThrowsAsync()
+    {
+        Assembly assembly = BuildSingleHandlerAssembly(
+            "CargoHUB.Handlers.V2.MisplacedVersionHandler",
+            "GetOops",
+            "/oops",
+            version: 1,
+            "getOops");
+
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ContentRootPath = AppContext.BaseDirectory,
+            EnvironmentName = Environments.Production,
+        });
+        await using WebApplication app = builder.Build();
+
+        InvalidOperationException exception = Assert.ThrowsException<InvalidOperationException>(
+            () => app.MapDiscoveredRoutes(assembly));
+        StringAssert.Contains(exception.Message, "CargoHUB.Handlers.V2.MisplacedVersionHandler");
+        StringAssert.Contains(exception.Message, "version: 2");
+    }
+
     private static void AssertDocumentMetadataAndAuth(JsonElement root, string expectedTitle, string expectedVersion)
     {
         JsonElement info = root.GetProperty("info");
@@ -235,8 +262,52 @@ public sealed class ApiVersioningOpenApiTests : DatabaseTest
         AssemblyName assemblyName = new($"DynamicHandlers_{Guid.NewGuid():N}");
         AssemblyBuilder assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(assemblyName, AssemblyBuilderAccess.Run);
         ModuleBuilder moduleBuilder = assemblyBuilder.DefineDynamicModule("Main");
+        ConstructorInfo getCtor = typeof(GetAttribute).GetConstructor([typeof(string), typeof(int)])!;
+        ConstructorInfo describeCtor = typeof(DescribeAttribute).GetConstructor([typeof(string)])!;
+        PropertyInfo operationIdProp = typeof(DescribeAttribute).GetProperty(nameof(DescribeAttribute.OperationId))!;
+        MethodInfo okMethod = typeof(Response).GetMethod(nameof(Response.Ok), Type.EmptyTypes)!;
+
+        foreach (IGrouping<int, (string Name, string Route, int Version, string OperationId)> versionGroup in routes.GroupBy(route => route.Version))
+        {
+            string typeName = versionGroup.Key == 1
+                ? "CargoHUB.Handlers.DynamicV1Handler"
+                : $"CargoHUB.Handlers.V{versionGroup.Key}.DynamicV{versionGroup.Key}Handler";
+            TypeBuilder typeBuilder = moduleBuilder.DefineType(
+                typeName,
+                TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Sealed);
+
+            foreach (var (name, route, version, operationId) in versionGroup)
+            {
+                MethodBuilder method = typeBuilder.DefineMethod(
+                    name,
+                    MethodAttributes.Public | MethodAttributes.Static,
+                    typeof(Response),
+                    Type.EmptyTypes);
+                method.SetCustomAttribute(new CustomAttributeBuilder(getCtor, [route, version]));
+                method.SetCustomAttribute(new CustomAttributeBuilder(
+                    describeCtor,
+                    [$"Summary for {name}."],
+                    [operationIdProp],
+                    [operationId]));
+
+                ILGenerator il = method.GetILGenerator();
+                il.Emit(OpCodes.Call, okMethod);
+                il.Emit(OpCodes.Ret);
+            }
+
+            typeBuilder.CreateType();
+        }
+
+        return assemblyBuilder;
+    }
+
+    private static Assembly BuildSingleHandlerAssembly(string typeName, string methodName, string route, int version, string operationId)
+    {
+        AssemblyName assemblyName = new($"DynamicHandlers_{Guid.NewGuid():N}");
+        AssemblyBuilder assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(assemblyName, AssemblyBuilderAccess.Run);
+        ModuleBuilder moduleBuilder = assemblyBuilder.DefineDynamicModule("Main");
         TypeBuilder typeBuilder = moduleBuilder.DefineType(
-            "CargoHUB.Handlers.DynamicVersionedHandler",
+            typeName,
             TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Sealed);
 
         ConstructorInfo getCtor = typeof(GetAttribute).GetConstructor([typeof(string), typeof(int)])!;
@@ -244,24 +315,21 @@ public sealed class ApiVersioningOpenApiTests : DatabaseTest
         PropertyInfo operationIdProp = typeof(DescribeAttribute).GetProperty(nameof(DescribeAttribute.OperationId))!;
         MethodInfo okMethod = typeof(Response).GetMethod(nameof(Response.Ok), Type.EmptyTypes)!;
 
-        foreach (var (name, route, version, operationId) in routes)
-        {
-            MethodBuilder method = typeBuilder.DefineMethod(
-                name,
-                MethodAttributes.Public | MethodAttributes.Static,
-                typeof(Response),
-                Type.EmptyTypes);
-            method.SetCustomAttribute(new CustomAttributeBuilder(getCtor, [route, version]));
-            method.SetCustomAttribute(new CustomAttributeBuilder(
-                describeCtor,
-                [$"Summary for {name}."],
-                [operationIdProp],
-                [operationId]));
+        MethodBuilder method = typeBuilder.DefineMethod(
+            methodName,
+            MethodAttributes.Public | MethodAttributes.Static,
+            typeof(Response),
+            Type.EmptyTypes);
+        method.SetCustomAttribute(new CustomAttributeBuilder(getCtor, [route, version]));
+        method.SetCustomAttribute(new CustomAttributeBuilder(
+            describeCtor,
+            [$"Summary for {methodName}."],
+            [operationIdProp],
+            [operationId]));
 
-            ILGenerator il = method.GetILGenerator();
-            il.Emit(OpCodes.Call, okMethod);
-            il.Emit(OpCodes.Ret);
-        }
+        ILGenerator il = method.GetILGenerator();
+        il.Emit(OpCodes.Call, okMethod);
+        il.Emit(OpCodes.Ret);
 
         typeBuilder.CreateType();
         return assemblyBuilder;
