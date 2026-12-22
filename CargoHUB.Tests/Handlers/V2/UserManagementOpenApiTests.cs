@@ -11,7 +11,6 @@ namespace CargoHUB.Tests.Handlers.V2;
 [TestClass]
 public sealed class UserManagementOpenApiTests
 {
-    // Until #82 splits the documents, the V2 routes are listed in the v1 document.
     [TestMethod]
     public async Task UserAndRoleRoutesDocumentTheirContractsAsync()
     {
@@ -22,23 +21,27 @@ public sealed class UserManagementOpenApiTests
         });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         // A nonliteral name keeps XML-comment interceptors out of this test project.
-        string documentName = "v1";
+        string documentName = "v2";
         builder.Services.AddOpenApi(documentName);
         await using WebApplication app = builder.Build();
         app.MapDiscoveredRoutes();
         app.MapOpenApi();
         await app.StartAsync();
         using HttpClient client = new() { BaseAddress = new Uri(app.Urls.Single()) };
-        using JsonDocument document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
+        using JsonDocument document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v2.json"));
         JsonElement paths = document.RootElement.GetProperty("paths");
         // Schemas are either inlined or referenced from components, depending on how often they are used.
         JsonElement? schemas = document.RootElement.TryGetProperty("components", out JsonElement components)
             ? components.GetProperty("schemas")
             : null;
 
-        JsonElement created = ResolveSchema(schemas, paths.GetProperty("/api/v2/users").GetProperty("post")
-            .GetProperty("responses").GetProperty("201").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
+        JsonElement createUserResponses = paths.GetProperty("/api/v2/users").GetProperty("post").GetProperty("responses");
+        JsonElement created = ResolveSchema(schemas, createUserResponses
+            .GetProperty("201").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
         Assert.IsTrue(created.GetProperty("properties").TryGetProperty("api_key", out _));
+        Assert.IsTrue(createUserResponses.TryGetProperty("401", out _));
+        Assert.IsTrue(createUserResponses.TryGetProperty("403", out _));
+        Assert.IsTrue(createUserResponses.GetProperty("409").GetProperty("content").TryGetProperty("application/problem+json", out _));
 
         JsonElement user = ResolveSchema(schemas, paths.GetProperty("/api/v2/users/{id}").GetProperty("get")
             .GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
@@ -53,10 +56,23 @@ public sealed class UserManagementOpenApiTests
             new[] { "username", "display_name", "email", "is_active", "role_ids" },
             request.GetProperty("properties").EnumerateObject().Select(property => property.Name).ToArray());
 
-        Assert.IsTrue(paths.GetProperty("/api/v2/users/{id}/api-key").TryGetProperty("post", out _));
+        JsonElement rotateResponses = paths.GetProperty("/api/v2/users/{id}/api-key").GetProperty("post").GetProperty("responses");
+        Assert.IsTrue(rotateResponses.TryGetProperty("401", out _));
+        Assert.IsFalse(rotateResponses.TryGetProperty("409", out _));
+
+        JsonElement updateUserResponses = paths.GetProperty("/api/v2/users/{id}").GetProperty("put").GetProperty("responses");
+        Assert.IsTrue(updateUserResponses.GetProperty("409").GetProperty("content").TryGetProperty("application/problem+json", out _));
+
         JsonElement role = ResolveSchema(schemas, paths.GetProperty("/api/v2/roles/{id}").GetProperty("get")
             .GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
         Assert.IsTrue(role.GetProperty("properties").TryGetProperty("permissions", out _));
+
+        Assert.IsTrue(paths.GetProperty("/api/v2/roles").GetProperty("post").GetProperty("responses")
+            .GetProperty("409").GetProperty("content").TryGetProperty("application/problem+json", out _));
+        Assert.IsTrue(paths.GetProperty("/api/v2/roles/{id}").GetProperty("put").GetProperty("responses")
+            .GetProperty("409").GetProperty("content").TryGetProperty("application/problem+json", out _));
+        Assert.IsTrue(paths.GetProperty("/api/v2/roles/{id}").GetProperty("delete").GetProperty("responses")
+            .GetProperty("409").GetProperty("content").TryGetProperty("application/problem+json", out _));
     }
 
     private static JsonElement ResolveSchema(JsonElement? schemas, JsonElement schema) =>

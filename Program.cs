@@ -3,6 +3,7 @@ using CargoHUB.Datasource;
 using CargoHUB.Framework;
 using CargoHUB.Logics;
 using CargoHUB.Security;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -71,35 +72,7 @@ builder.Services.AddScoped<UserLogic>();
 
 builder.Services.AddHttpSecurity(builder.Configuration);
 
-builder.Services.AddOpenApi("v1", options =>
-{
-    options.AddDocumentTransformer((doc, _, _) =>
-    {
-        doc.Info = new()
-        {
-            Title = "CargoHUB WMS",
-            Version = "1.0",
-        };
-
-        // Gives Swagger and Scalar an Authorize button for the API_KEY header.
-        var scheme = new OpenApiSecurityScheme
-        {
-            Type = SecuritySchemeType.ApiKey,
-            In = ParameterLocation.Header,
-            Name = ApiKeyAuthorization.HeaderName,
-            Description = "API key of the calling app.",
-        };
-        doc.Components ??= new OpenApiComponents();
-        doc.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
-        doc.Components.SecuritySchemes["ApiKey"] = scheme;
-        doc.Security ??= [];
-        doc.Security.Add(new OpenApiSecurityRequirement
-        {
-            [new OpenApiSecuritySchemeReference("ApiKey", doc)] = [],
-        });
-        return Task.CompletedTask;
-    });
-});
+Program.AddVersionedOpenApi(builder.Services);
 
 var app = builder.Build();
 
@@ -125,7 +98,74 @@ app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" }))
 
 app.MapDiscoveredRoutes();
 
-app.MapOpenApi("/openapi/{documentName}.json");   // -> /openapi/v1.json
-app.MapScalarApiReference();                      // -> /scalar
+app.MapOpenApi("/openapi/{documentName}.json");   // -> /openapi/v1.json, /openapi/v2.json
+app.MapScalarApiReference(options => options
+    .AddDocument("v1", "CargoHUB WMS V1", isDefault: true)
+    .AddDocument("v2", "CargoHUB WMS V2"));       // -> /scalar
 
 await app.RunAsync();
+
+public partial class Program
+{
+    internal static IServiceCollection AddVersionedOpenApi(IServiceCollection services)
+    {
+        ConfigureOpenApiDocument(
+            services,
+            documentName: "v1",
+            title: "CargoHUB WMS",
+            version: "1.0",
+            description: "Legacy-compatibele CargoHUB V1 API (/api/v1).");
+
+        ConfigureOpenApiDocument(
+            services,
+            documentName: "v2",
+            title: "CargoHUB WMS V2",
+            version: "2.0",
+            description: "CargoHUB V2 API (/api/v2), waaronder gebruikers- en rollenbeheer.");
+
+        return services;
+    }
+
+    private static void ConfigureOpenApiDocument(
+        IServiceCollection services,
+        string documentName,
+        string title,
+        string version,
+        string description)
+    {
+        services.AddOpenApi(documentName, options =>
+        {
+            // Keep each OpenAPI document strictly scoped to routes with matching GroupName (v1, v2, ...).
+            options.ShouldInclude = apiDescription =>
+                string.Equals(apiDescription.GroupName, documentName, StringComparison.Ordinal);
+
+            options.AddDocumentTransformer((doc, _, _) =>
+            {
+                doc.Info = new()
+                {
+                    Title = title,
+                    Version = version,
+                    Description = description,
+                };
+
+                // Gives Swagger and Scalar an Authorize button for the API_KEY header.
+                var scheme = new OpenApiSecurityScheme
+                {
+                    Type = SecuritySchemeType.ApiKey,
+                    In = ParameterLocation.Header,
+                    Name = ApiKeyAuthorization.HeaderName,
+                    Description = "API key of the calling app or admin portal.",
+                };
+                doc.Components ??= new OpenApiComponents();
+                doc.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+                doc.Components.SecuritySchemes["ApiKey"] = scheme;
+                doc.Security ??= [];
+                doc.Security.Add(new OpenApiSecurityRequirement
+                {
+                    [new OpenApiSecuritySchemeReference("ApiKey", doc)] = [],
+                });
+                return Task.CompletedTask;
+            });
+        });
+    }
+}
