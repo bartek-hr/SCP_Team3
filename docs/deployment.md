@@ -98,6 +98,25 @@ finalversion sleep-idle
 
 For a stopped preview, the first `GET` request waits for readiness and is forwarded normally. If startup exceeds 45 seconds, nginx returns a temporary `503` with `Retry-After: 5`, while the container continues to start. Since nginx wakes before proxying, no request that may have reached the application is automatically replayed.
 
+## Post-deploy smoke test
+
+After promoting `main` or `dev`, `.github/workflows/deploy.yml` runs `infra/smoke-test.sh` against the local nginx listener (`http://127.0.0.1:8080`) with the matching `Host` header (`finalversion.dev` or `dev.finalversion.dev`). Docker health checks only verify `/health/ready` on the container; the smoke test catches nginx routing, OpenAPI/Swagger serving, and API-key enforcement regressions immediately after reload.
+
+```bash
+./infra/smoke-test.sh http://127.0.0.1:8080 finalversion.dev
+API_KEY="<read-key>" ./infra/smoke-test.sh http://127.0.0.1:8080 dev.finalversion.dev
+```
+
+What it checks (with short retries, failing non-zero on any failure):
+
+- `GET /health/ready` returns `200` with JSON `{"status": "ready"}`.
+- `GET /swagger` returns `200` (Swagger UI HTML) or redirects to `/swagger/index.html` returning `200`.
+- `GET /openapi/v1.json` returns `200` with valid JSON containing `openapi` metadata and `paths`.
+- `GET /api/v1/warehouses` returns `401` without an `API_KEY` header.
+- When the optional `API_KEY` environment variable is set (in CI, `secrets.SMOKE_TEST_API_KEY`), `GET /api/v1/warehouses` also returns `200` with that header (the key is passed via a temporary `0600` curl header file and never logged).
+
+Options and environment variables: `--base-url` (`SMOKE_BASE_URL`, default `http://127.0.0.1:8080`), `--host` (`SMOKE_HOST`), `--auth-path` (`SMOKE_AUTH_PATH`, default `/api/v1/warehouses`), `--retries` (`SMOKE_RETRIES`, default `5`), `--retry-delay` (`SMOKE_RETRY_DELAY`, default `2`), `--timeout` (`SMOKE_TIMEOUT`, default `10`), and optional `API_KEY`.
+
 ## Acceptance checks
 
 ```bash
