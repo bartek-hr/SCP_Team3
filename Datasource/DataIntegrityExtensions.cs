@@ -16,7 +16,8 @@ public static class DataIntegrityExtensions
         var dbContext = scope.ServiceProvider.GetRequiredService<CargoHubDbContext>();
         var logger = scope.ServiceProvider.GetService<ILogger<DataIntegrityLogic>>();
 
-        var logic = new DataIntegrityLogic(dbContext, logger);
+        var logic = scope.ServiceProvider.GetService<DataIntegrityLogic>()
+            ?? new DataIntegrityLogic(dbContext, logger);
         return logic.InspectAndRepair(options ?? new DataIntegrityRepairOptions { DryRun = true });
     }
 }

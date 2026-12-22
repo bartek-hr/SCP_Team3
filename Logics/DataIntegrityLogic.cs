@@ -1,8 +1,11 @@
 using System.ComponentModel.DataAnnotations;
+using System.Data;
+using System.Data.Common;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using CargoHUB.Datasource;
 using CargoHUB.Models;
+using CargoHUB.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -24,24 +27,34 @@ public sealed class DataIntegrityLogic(
     public DataIntegrityReport InspectAndRepair(DataIntegrityRepairOptions? options = null)
     {
         options ??= new DataIntegrityRepairOptions();
+        if (dbContext.ChangeTracker.HasChanges())
+        {
+            throw new InvalidOperationException(
+                "DataIntegrityLogic requires a clean ChangeTracker without pending tracked edits.");
+        }
+
         DateTime now = DateTime.UtcNow;
         var findings = new List<DataIntegrityFinding>();
         bool modified = false;
 
-        // Preload lookup sets and relation counts in bulk (no N+1 queries).
-        HashSet<int> warehouseIds = dbContext.Warehouses.AsNoTracking().Select(row => row.Id).ToHashSet();
-        HashSet<int> locationIds = dbContext.Locations.AsNoTracking().Select(row => row.Id).ToHashSet();
-        HashSet<int> itemIds = dbContext.Items.AsNoTracking().Select(row => row.Id).ToHashSet();
-        HashSet<int> itemLineIds = dbContext.ItemLines.AsNoTracking().Select(row => row.Id).ToHashSet();
-        HashSet<int> itemGroupIds = dbContext.ItemGroups.AsNoTracking().Select(row => row.Id).ToHashSet();
-        HashSet<int> itemTypeIds = dbContext.ItemTypes.AsNoTracking().Select(row => row.Id).ToHashSet();
-        HashSet<int> supplierIds = dbContext.Suppliers.AsNoTracking().Select(row => row.Id).ToHashSet();
-        HashSet<int> clientIds = dbContext.Clients.AsNoTracking().Select(row => row.Id).ToHashSet();
-        HashSet<int> orderIds = dbContext.Orders.AsNoTracking().Select(row => row.Id).ToHashSet();
-        HashSet<int> shipmentIds = dbContext.Shipments.AsNoTracking().Select(row => row.Id).ToHashSet();
-        HashSet<int> transferIds = dbContext.Transfers.AsNoTracking().Select(row => row.Id).ToHashSet();
+        // Pre-scan encrypted personal-data columns before EF materialization so one corrupt
+        // ciphertext or unexpected SQL NULL flags the bad row for #85 instead of crashing the run.
+        bool trackOrders = !options.DryRun && options.RepairDuplicateOrderReferences;
+        bool trackZipEntities = !options.DryRun && options.NormalizeZipCodes;
 
-        List<Order> orders = dbContext.Orders.ToList();
+        bool hasCorruptClients = PreScanEncryptedTable(
+            dbContext,
+            "Clients",
+            ["address", "zip_code", "contact_name", "contact_phone", "contact_email"],
+            findings);
+        bool hasCorruptSuppliers = PreScanEncryptedTable(
+            dbContext,
+            "Suppliers",
+            ["address", "zip_code", "contact_name", "phone_number"],
+            findings);
+
+        // Preload each table once and derive ID lookup sets from memory (no duplicate SELECT id queries).
+        List<Order> orders = (trackOrders ? dbContext.Orders : dbContext.Orders.AsNoTracking()).ToList();
         List<OrderItem> orderItems = dbContext.OrderItems.AsNoTracking().ToList();
         List<Shipment> shipments = dbContext.Shipments.AsNoTracking().ToList();
         List<ShipmentItem> shipmentItems = dbContext.ShipmentItems.AsNoTracking().ToList();
@@ -53,9 +66,29 @@ public sealed class DataIntegrityLogic(
         List<ItemLine> itemLines = dbContext.ItemLines.AsNoTracking().ToList();
         List<ItemGroup> itemGroups = dbContext.ItemGroups.AsNoTracking().ToList();
         List<ItemType> itemTypes = dbContext.ItemTypes.AsNoTracking().ToList();
-        List<Client> clients = dbContext.Clients.ToList();
-        List<Supplier> suppliers = dbContext.Suppliers.ToList();
-        List<Warehouse> warehouses = dbContext.Warehouses.ToList();
+        List<Client> clients = hasCorruptClients
+            ? []
+            : (trackZipEntities ? dbContext.Clients : dbContext.Clients.AsNoTracking()).ToList();
+        List<Supplier> suppliers = hasCorruptSuppliers
+            ? []
+            : (trackZipEntities ? dbContext.Suppliers : dbContext.Suppliers.AsNoTracking()).ToList();
+        List<Warehouse> warehouses = (trackZipEntities ? dbContext.Warehouses : dbContext.Warehouses.AsNoTracking()).ToList();
+
+        HashSet<int> warehouseIds = warehouses.Select(row => row.Id).ToHashSet();
+        HashSet<int> locationIds = locations.Select(row => row.Id).ToHashSet();
+        HashSet<int> itemIds = items.Select(row => row.Id).ToHashSet();
+        HashSet<int> itemLineIds = itemLines.Select(row => row.Id).ToHashSet();
+        HashSet<int> itemGroupIds = itemGroups.Select(row => row.Id).ToHashSet();
+        HashSet<int> itemTypeIds = itemTypes.Select(row => row.Id).ToHashSet();
+        HashSet<int> supplierIds = hasCorruptSuppliers
+            ? LoadIdsRaw(dbContext, "Suppliers")
+            : suppliers.Select(row => row.Id).ToHashSet();
+        HashSet<int> clientIds = hasCorruptClients
+            ? LoadIdsRaw(dbContext, "Clients")
+            : clients.Select(row => row.Id).ToHashSet();
+        HashSet<int> orderIds = orders.Select(row => row.Id).ToHashSet();
+        HashSet<int> shipmentIds = shipments.Select(row => row.Id).ToHashSet();
+        HashSet<int> transferIds = transfers.Select(row => row.Id).ToHashSet();
 
         Dictionary<int, int> orderItemCounts = CountBy(orderItems, item => item.OrderId);
         Dictionary<int, int> shipmentItemCounts = CountBy(shipmentItems, item => item.ShipmentId);
@@ -71,9 +104,14 @@ public sealed class DataIntegrityLogic(
                 group => group.Select(inventory => inventory.ItemId).ToHashSet());
         Dictionary<int, int> transfersFromLocation = CountBy(transfers, transfer => transfer.FromLocationId);
         Dictionary<int, int> transfersToLocation = CountBy(transfers, transfer => transfer.ToLocationId);
-        Dictionary<int, int> ordersByClient = CountBy(orders, order => order.ClientId);
+        Dictionary<int, int> ordersByClient = CountDistinctOrdersByClient(orders);
+        Dictionary<int, int> ordersByWarehouse = CountBy(orders, order => order.WarehouseId);
         Dictionary<int, int> itemsBySupplier = CountBy(items, item => item.SupplierId);
         Dictionary<int, int> locationsByWarehouse = CountBy(locations, location => location.WarehouseId);
+        Dictionary<int, int> inventoryRowsByItem = CountBy(inventories, inv => inv.ItemId);
+        Dictionary<int, int> orderItemsByItem = CountBy(orderItems, item => item.ItemId);
+        Dictionary<int, int> shipmentItemsByItem = CountBy(shipmentItems, item => item.ItemId);
+        Dictionary<int, int> transferItemsByItem = CountBy(transferItems, item => item.ItemId);
 
         // 1. Repairable anomalies found in legacy/data.
         if (options.RepairDuplicateOrderReferences)
@@ -86,7 +124,7 @@ public sealed class DataIntegrityLogic(
         {
             modified |= NormalizeClientZipCodes(clients, ordersByClient, options.DryRun, now, findings);
             modified |= NormalizeSupplierZipCodes(suppliers, itemsBySupplier, options.DryRun, now, findings);
-            modified |= NormalizeWarehouseZipCodes(warehouses, locationsByWarehouse, options.DryRun, now, findings);
+            modified |= NormalizeWarehouseZipCodes(warehouses, locationsByWarehouse, ordersByWarehouse, options.DryRun, now, findings);
         }
 
         // 2. Unrepairable anomalies found in legacy/data (flag for PO review / archiving #85).
@@ -98,15 +136,20 @@ public sealed class DataIntegrityLogic(
             locations, inventories, items, orders, orderItems, shipments, shipmentItems, transfers, transferItems,
             warehouseIds, locationIds, itemIds, itemLineIds, itemGroupIds, itemTypeIds, supplierIds, clientIds,
             orderIds, shipmentIds, transferIds,
-            orderItemCounts, shipmentItemCounts, transferItemCounts, shipmentsByOrder, findings);
+            orderItemCounts, shipmentItemCounts, transferItemCounts, shipmentsByOrder,
+            inventoryItemsByLocation, transfersFromLocation, transfersToLocation,
+            inventoryRowsByItem, orderItemsByItem, shipmentItemsByItem, transferItemsByItem, findings);
         CheckNumericRanges(inventories, items, orderItems, shipmentItems, transferItems, findings);
         CheckOrderDates(orders, orderItemCounts, shipmentsByOrder, findings);
+        CheckShipmentDates(shipments, shipmentItemCounts, findings);
         CheckSelfTransfers(transfers, transferItemCounts, findings);
         CheckRequiredFieldsAndEmails(
             clients, suppliers, warehouses, locations, items, itemLines, itemGroups, itemTypes,
             orders, shipments, transfers,
-            ordersByClient, itemsBySupplier, locationsByWarehouse, orderItemCounts, shipmentsByOrder,
-            shipmentItemCounts, transferItemCounts, findings);
+            ordersByClient, ordersByWarehouse, itemsBySupplier, locationsByWarehouse,
+            inventoryItemsByLocation, transfersFromLocation, transfersToLocation,
+            inventoryRowsByItem, orderItemsByItem, shipmentItemsByItem, transferItemsByItem,
+            orderItemCounts, shipmentsByOrder, shipmentItemCounts, transferItemCounts, findings);
 
         // 4. Non-destructive warnings for PO review (observed in legacy/data; must not be auto-edited).
         if (options.IncludeWarnings)
@@ -141,12 +184,12 @@ public sealed class DataIntegrityLogic(
         bool modified = false;
         HashSet<string> usedReferences = orders
             .Where(order => !string.IsNullOrWhiteSpace(order.Reference))
-            .Select(order => order.Reference)
-            .ToHashSet(StringComparer.Ordinal);
+            .Select(order => order.Reference.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         IEnumerable<IGrouping<string, Order>> duplicateGroups = orders
             .Where(order => !string.IsNullOrWhiteSpace(order.Reference))
-            .GroupBy(order => order.Reference, StringComparer.Ordinal)
+            .GroupBy(order => order.Reference.Trim(), StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1);
 
         foreach (IGrouping<string, Order> group in duplicateGroups)
@@ -272,6 +315,7 @@ public sealed class DataIntegrityLogic(
     private static bool NormalizeWarehouseZipCodes(
         List<Warehouse> warehouses,
         Dictionary<int, int> locationsByWarehouse,
+        Dictionary<int, int> ordersByWarehouse,
         bool dryRun,
         DateTime now,
         List<DataIntegrityFinding> findings)
@@ -281,7 +325,7 @@ public sealed class DataIntegrityLogic(
         {
             if (TryNormalizeZipCode(warehouse.ZipCode, out string normalized))
             {
-                string relations = $"locations={locationsByWarehouse.GetValueOrDefault(warehouse.Id)}";
+                string relations = $"locations={locationsByWarehouse.GetValueOrDefault(warehouse.Id)}, orders={ordersByWarehouse.GetValueOrDefault(warehouse.Id)}";
                 if (dryRun)
                 {
                     AddZipDryRun("Warehouses", warehouse.Id, relations, findings);
@@ -406,13 +450,21 @@ public sealed class DataIntegrityLogic(
         Dictionary<int, int> shipmentItemCounts,
         Dictionary<int, int> transferItemCounts,
         Dictionary<int, List<Shipment>> shipmentsByOrder,
+        Dictionary<int, HashSet<int>> inventoryItemsByLocation,
+        Dictionary<int, int> transfersFromLocation,
+        Dictionary<int, int> transfersToLocation,
+        Dictionary<int, int> inventoryRowsByItem,
+        Dictionary<int, int> orderItemsByItem,
+        Dictionary<int, int> shipmentItemsByItem,
+        Dictionary<int, int> transferItemsByItem,
         List<DataIntegrityFinding> findings)
     {
         foreach (Location location in locations)
         {
             if (!warehouseIds.Contains(location.WarehouseId))
             {
-                FlagOrphan("Locations", Key(location.Id), "warehouse_id", location.WarehouseId, "Warehouses", null, findings);
+                string relations = FormatLocationRelations(location.Id, inventoryItemsByLocation, transfersFromLocation, transfersToLocation);
+                FlagOrphan("Locations", Key(location.Id), "warehouse_id", location.WarehouseId, "Warehouses", relations, findings);
             }
         }
 
@@ -432,24 +484,25 @@ public sealed class DataIntegrityLogic(
 
         foreach (Item item in items)
         {
+            string relations = FormatItemRelations(item.Id, inventoryRowsByItem, orderItemsByItem, shipmentItemsByItem, transferItemsByItem);
             if (!itemLineIds.Contains(item.ItemLineId))
             {
-                FlagOrphan("Items", Key(item.Id), "item_line_id", item.ItemLineId, "ItemLines", null, findings);
+                FlagOrphan("Items", Key(item.Id), "item_line_id", item.ItemLineId, "ItemLines", relations, findings);
             }
 
             if (!itemGroupIds.Contains(item.ItemGroupId))
             {
-                FlagOrphan("Items", Key(item.Id), "item_group_id", item.ItemGroupId, "ItemGroups", null, findings);
+                FlagOrphan("Items", Key(item.Id), "item_group_id", item.ItemGroupId, "ItemGroups", relations, findings);
             }
 
             if (!itemTypeIds.Contains(item.ItemTypeId))
             {
-                FlagOrphan("Items", Key(item.Id), "item_type_id", item.ItemTypeId, "ItemTypes", null, findings);
+                FlagOrphan("Items", Key(item.Id), "item_type_id", item.ItemTypeId, "ItemTypes", relations, findings);
             }
 
             if (!supplierIds.Contains(item.SupplierId))
             {
-                FlagOrphan("Items", Key(item.Id), "supplier_id", item.SupplierId, "Suppliers", null, findings);
+                FlagOrphan("Items", Key(item.Id), "supplier_id", item.SupplierId, "Suppliers", relations, findings);
             }
         }
 
@@ -628,6 +681,28 @@ public sealed class DataIntegrityLogic(
         }
     }
 
+    private static void CheckShipmentDates(
+        List<Shipment> shipments,
+        Dictionary<int, int> shipmentItemCounts,
+        List<DataIntegrityFinding> findings)
+    {
+        foreach (Shipment shipment in shipments)
+        {
+            if (shipment.ShipmentDate == default)
+            {
+                findings.Add(new DataIntegrityFinding(
+                    "INVALID_DATE_RANGE",
+                    "Shipments",
+                    Key(shipment.Id),
+                    DataIntegrityCategory.Unrepairable,
+                    DataIntegrityAction.FlaggedForArchiving,
+                    "Shipment is missing shipment_date.",
+                    "Flagged for PO review / archiving (#85); record and relations preserved.",
+                    $"shipment_items={shipmentItemCounts.GetValueOrDefault(shipment.Id)}"));
+            }
+        }
+    }
+
     private static void CheckSelfTransfers(
         List<Transfer> transfers,
         Dictionary<int, int> transferItemCounts,
@@ -663,8 +738,16 @@ public sealed class DataIntegrityLogic(
         List<Shipment> shipments,
         List<Transfer> transfers,
         Dictionary<int, int> ordersByClient,
+        Dictionary<int, int> ordersByWarehouse,
         Dictionary<int, int> itemsBySupplier,
         Dictionary<int, int> locationsByWarehouse,
+        Dictionary<int, HashSet<int>> inventoryItemsByLocation,
+        Dictionary<int, int> transfersFromLocation,
+        Dictionary<int, int> transfersToLocation,
+        Dictionary<int, int> inventoryRowsByItem,
+        Dictionary<int, int> orderItemsByItem,
+        Dictionary<int, int> shipmentItemsByItem,
+        Dictionary<int, int> transferItemsByItem,
         Dictionary<int, int> orderItemCounts,
         Dictionary<int, List<Shipment>> shipmentsByOrder,
         Dictionary<int, int> shipmentItemCounts,
@@ -706,7 +789,7 @@ public sealed class DataIntegrityLogic(
         foreach (Warehouse warehouse in warehouses)
         {
             string key = Key(warehouse.Id);
-            string relations = $"locations={locationsByWarehouse.GetValueOrDefault(warehouse.Id)}";
+            string relations = $"locations={locationsByWarehouse.GetValueOrDefault(warehouse.Id)}, orders={ordersByWarehouse.GetValueOrDefault(warehouse.Id)}";
             CheckRequired("Warehouses", key, "code", warehouse.Code, relations, findings);
             CheckRequired("Warehouses", key, "name", warehouse.Name, relations, findings);
             CheckRequired("Warehouses", key, "address", warehouse.Address, relations, findings);
@@ -723,15 +806,17 @@ public sealed class DataIntegrityLogic(
         foreach (Location location in locations)
         {
             string key = Key(location.Id);
-            CheckRequired("Locations", key, "code", location.Code, null, findings);
-            CheckRequired("Locations", key, "name", location.Name, null, findings);
+            string relations = FormatLocationRelations(location.Id, inventoryItemsByLocation, transfersFromLocation, transfersToLocation);
+            CheckRequired("Locations", key, "code", location.Code, relations, findings);
+            CheckRequired("Locations", key, "name", location.Name, relations, findings);
         }
 
         foreach (Item item in items)
         {
             string key = Key(item.Id);
-            CheckRequired("Items", key, "code", item.Code, null, findings);
-            CheckRequired("Items", key, "description", item.Description, null, findings);
+            string relations = FormatItemRelations(item.Id, inventoryRowsByItem, orderItemsByItem, shipmentItemsByItem, transferItemsByItem);
+            CheckRequired("Items", key, "code", item.Code, relations, findings);
+            CheckRequired("Items", key, "description", item.Description, relations, findings);
         }
 
         foreach (ItemLine itemLine in itemLines)
@@ -1075,6 +1160,159 @@ public sealed class DataIntegrityLogic(
             finding.Outcome,
             finding.PreservedRelations ?? "none");
     }
+
+    private static bool PreScanEncryptedTable(
+        CargoHubDbContext dbContext,
+        string tableName,
+        string[] encryptedColumns,
+        List<DataIntegrityFinding> findings)
+    {
+        if (!dbContext.Database.IsRelational())
+        {
+            return false;
+        }
+
+        bool hasCorruptRow = false;
+        DbConnection connection = dbContext.Database.GetDbConnection();
+        bool openedHere = connection.State != ConnectionState.Open;
+        if (openedHere)
+        {
+            connection.Open();
+        }
+
+        try
+        {
+            using DbCommand command = connection.CreateCommand();
+            string columnList = string.Join(", ", encryptedColumns.Select(col => $"\"{col}\""));
+            command.CommandText = $"SELECT \"id\", {columnList} FROM \"{tableName}\"";
+            using DbDataReader reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                string key = Key(reader.GetInt32(0));
+                for (int i = 0; i < encryptedColumns.Length; i++)
+                {
+                    int ordinal = i + 1;
+                    string column = encryptedColumns[i];
+                    if (reader.IsDBNull(ordinal))
+                    {
+                        hasCorruptRow = true;
+                        findings.Add(new DataIntegrityFinding(
+                            "UNEXPECTED_NULL",
+                            tableName,
+                            key,
+                            DataIntegrityCategory.Unrepairable,
+                            DataIntegrityAction.FlaggedForArchiving,
+                            $"Required column '{column}' contains SQL NULL.",
+                            "Flagged for PO review / archiving (#85); table materialization skipped to prevent crash."));
+                        continue;
+                    }
+
+                    string stored = reader.GetString(ordinal);
+                    if (PersonalDataCipher.IsEncrypted(stored))
+                    {
+                        try
+                        {
+                            _ = PersonalDataCipher.Decrypt(stored);
+                        }
+                        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException
+                            or FormatException
+                            or OverflowException
+                            or ArgumentException)
+                        {
+                            hasCorruptRow = true;
+                            findings.Add(new DataIntegrityFinding(
+                                "CORRUPT_CIPHERTEXT",
+                                tableName,
+                                key,
+                                DataIntegrityCategory.Unrepairable,
+                                DataIntegrityAction.FlaggedForArchiving,
+                                $"Encrypted column '{column}' could not be decrypted (value redacted).",
+                                "Flagged for PO review / archiving (#85); table materialization skipped to prevent crash."));
+                        }
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (openedHere)
+            {
+                connection.Close();
+            }
+        }
+
+        return hasCorruptRow;
+    }
+
+    private static HashSet<int> LoadIdsRaw(CargoHubDbContext dbContext, string tableName)
+    {
+        var ids = new HashSet<int>();
+        DbConnection connection = dbContext.Database.GetDbConnection();
+        bool openedHere = connection.State != ConnectionState.Open;
+        if (openedHere)
+        {
+            connection.Open();
+        }
+
+        try
+        {
+            using DbCommand command = connection.CreateCommand();
+            command.CommandText = $"SELECT \"id\" FROM \"{tableName}\"";
+            using DbDataReader reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                ids.Add(reader.GetInt32(0));
+            }
+        }
+        finally
+        {
+            if (openedHere)
+            {
+                connection.Close();
+            }
+        }
+
+        return ids;
+    }
+
+    private static Dictionary<int, int> CountDistinctOrdersByClient(List<Order> orders)
+    {
+        var map = new Dictionary<int, HashSet<int>>();
+        foreach (Order order in orders)
+        {
+            AddOrderRef(map, order.ClientId, order.Id);
+            AddOrderRef(map, order.ShipToClientId, order.Id);
+            AddOrderRef(map, order.BillToClientId, order.Id);
+        }
+
+        return map.ToDictionary(pair => pair.Key, pair => pair.Value.Count);
+
+        static void AddOrderRef(Dictionary<int, HashSet<int>> target, int clientId, int orderId)
+        {
+            if (!target.TryGetValue(clientId, out HashSet<int>? set))
+            {
+                set = [];
+                target[clientId] = set;
+            }
+
+            set.Add(orderId);
+        }
+    }
+
+    private static string FormatLocationRelations(
+        int locationId,
+        Dictionary<int, HashSet<int>> inventoryItemsByLocation,
+        Dictionary<int, int> transfersFromLocation,
+        Dictionary<int, int> transfersToLocation) =>
+        $"inventory_rows={inventoryItemsByLocation.GetValueOrDefault(locationId)?.Count ?? 0}, transfers_from={transfersFromLocation.GetValueOrDefault(locationId)}, transfers_to={transfersToLocation.GetValueOrDefault(locationId)}";
+
+    private static string FormatItemRelations(
+        int itemId,
+        Dictionary<int, int> inventoryRowsByItem,
+        Dictionary<int, int> orderItemsByItem,
+        Dictionary<int, int> shipmentItemsByItem,
+        Dictionary<int, int> transferItemsByItem) =>
+        $"inventory_rows={inventoryRowsByItem.GetValueOrDefault(itemId)}, order_items={orderItemsByItem.GetValueOrDefault(itemId)}, shipment_items={shipmentItemsByItem.GetValueOrDefault(itemId)}, transfer_items={transferItemsByItem.GetValueOrDefault(itemId)}";
 
     private static Dictionary<int, int> CountBy<T>(IEnumerable<T> source, Func<T, int> keySelector) =>
         source.GroupBy(keySelector).ToDictionary(group => group.Key, group => group.Count());

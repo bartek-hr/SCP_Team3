@@ -1,6 +1,7 @@
 using CargoHUB.Datasource;
 using CargoHUB.Logics;
 using CargoHUB.Models;
+using CargoHUB.Security;
 using CargoHUB.Tests.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -80,6 +81,9 @@ public sealed class DataIntegrityLogicTests : DatabaseTest
         Assert.AreEqual(1, repair.RepairedCount);
         Assert.IsTrue(repair.HasChanges);
 
+        // Clear ChangeTracker so assertions prove SaveChanges() persisted to SQLite.
+        Context.ChangeTracker.Clear();
+
         Order repairedFirst = Context.Orders.Find(1)!;
         Order repairedSecond = Context.Orders.Find(4001)!;
         Assert.AreEqual("ORD-000001", repairedFirst.Reference);
@@ -99,6 +103,7 @@ public sealed class DataIntegrityLogicTests : DatabaseTest
             && message.Contains("order_items=1, shipments=1", StringComparison.Ordinal)));
 
         // Second run must be a no-op (idempotent).
+        Context.ChangeTracker.Clear();
         DataIntegrityReport secondRun = logic.InspectAndRepair(new DataIntegrityRepairOptions { DryRun = false });
         Assert.AreEqual(0, secondRun.TotalDetected);
         Assert.IsFalse(secondRun.HasChanges);
@@ -143,6 +148,7 @@ public sealed class DataIntegrityLogicTests : DatabaseTest
         DataIntegrityReport repair = logic.InspectAndRepair(new DataIntegrityRepairOptions { DryRun = false });
 
         Assert.AreEqual(2, repair.RepairedCount);
+        Context.ChangeTracker.Clear();
         Assert.AreEqual("3011 AB", Context.Clients.Find(1)!.ZipCode);
         Assert.AreEqual("1234 CD", Context.Suppliers.Find(1)!.ZipCode);
 
@@ -154,6 +160,7 @@ public sealed class DataIntegrityLogicTests : DatabaseTest
         Assert.IsFalse(combinedOutput.Contains("secret.person@example.com", StringComparison.OrdinalIgnoreCase));
 
         // Second run must be a no-op (idempotent).
+        Context.ChangeTracker.Clear();
         DataIntegrityReport secondRun = logic.InspectAndRepair(new DataIntegrityRepairOptions { DryRun = false });
         Assert.AreEqual(0, secondRun.TotalDetected);
         Assert.IsFalse(secondRun.HasChanges);
@@ -306,6 +313,103 @@ public sealed class DataIntegrityLogicTests : DatabaseTest
         await using AsyncServiceScope verifyScope = services.CreateAsyncScope();
         CargoHubDbContext verifyContext = verifyScope.ServiceProvider.GetRequiredService<CargoHubDbContext>();
         Assert.AreEqual("ORD-000001", (await verifyContext.Orders.FindAsync(2))!.Reference);
+    }
+
+    [TestMethod]
+    public void DuplicateOrderReferenceMatchesCaseAndWhitespaceAndCountsShipToBillTo()
+    {
+        Order first = TestData.CreateOrder(1, clientId: 1, warehouseId: 1);
+        first.Reference = "ORD-000001";
+        first.CustomerPoNumber = "PO-1";
+        Order second = TestData.CreateOrder(4001, clientId: 1, warehouseId: 1);
+        second.Reference = " ord-000001 ";
+        second.CustomerPoNumber = "PO-2";
+        second.ShipToClientId = 2;
+        second.BillToClientId = 2;
+        Order blocker = TestData.CreateOrder(5000, clientId: 1, warehouseId: 1);
+        blocker.Reference = "ord-004001";
+        blocker.CustomerPoNumber = "PO-3";
+        Context.Orders.AddRange(first, second, blocker);
+
+        Client shipToOnly = Context.Clients.Find(2)!;
+        shipToOnly.ZipCode = "3011ab";
+        Context.SaveChanges();
+
+        var logic = new DataIntegrityLogic(Context, _logger);
+        DataIntegrityReport report = logic.InspectAndRepair(new DataIntegrityRepairOptions { DryRun = false });
+
+        DataIntegrityFinding dupOrder = report.Findings.Single(f => f.RuleCode == "DUP_ORDER_REFERENCE");
+        Assert.AreEqual(DataIntegrityAction.Skipped, dupOrder.Action);
+
+        DataIntegrityFinding zipFinding = report.Findings.Single(f => f.RuleCode == "ZIP_CODE_FORMAT" && f.Entity == "Clients");
+        Assert.AreEqual("orders=1", zipFinding.PreservedRelations);
+    }
+
+    [TestMethod]
+    public void MissingShipmentDateAndDirtyChangeTrackerAreHandledSafely()
+    {
+        Shipment missingDate = TestData.CreateShipment(50, orderId: null);
+        missingDate.ShipmentDate = default;
+        Context.Shipments.Add(missingDate);
+        Context.SaveChanges();
+
+        var logic = new DataIntegrityLogic(Context, _logger);
+        DataIntegrityReport report = logic.InspectAndRepair(new DataIntegrityRepairOptions { DryRun = true });
+        Assert.IsTrue(report.GetArchiveCandidates().Any(f => f.RuleCode == "INVALID_DATE_RANGE" && f.Entity == "Shipments" && f.RecordKey == "50"));
+
+        Client dirty = Context.Clients.Find(1)!;
+        dirty.Name = "Uncommitted Name";
+        Assert.ThrowsException<InvalidOperationException>(() => logic.InspectAndRepair(new DataIntegrityRepairOptions { DryRun = true }));
+        Context.ChangeTracker.Clear();
+    }
+
+    [TestMethod]
+    public async Task EncryptedDatabasePreservesCiphertextAndFlagsCorruptCiphertextWithoutCrashingAsync()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        using ServiceProvider services = new ServiceCollection()
+            .AddDbContext<CargoHubDbContext>(options => options.UseSqlite(connection))
+            .BuildServiceProvider();
+
+        await using (AsyncServiceScope seedScope = services.CreateAsyncScope())
+        {
+            CargoHubDbContext db = seedScope.ServiceProvider.GetRequiredService<CargoHubDbContext>();
+            await db.Database.EnsureCreatedAsync();
+            Client c = TestData.CreateClient(1);
+            c.ZipCode = "3011ab";
+            c.ContactEmail = "enc.person@example.com";
+            db.Clients.Add(c);
+            await db.SaveChangesAsync();
+        }
+
+        DataIntegrityReport report = await services.RunDataIntegrityCheckAsync(new DataIntegrityRepairOptions { DryRun = false });
+        Assert.AreEqual(1, report.RepairedCount);
+
+        await using (var checkCmd = connection.CreateCommand())
+        {
+            checkCmd.CommandText = "SELECT zip_code, contact_email FROM Clients WHERE id = 1";
+            await using var reader = await checkCmd.ExecuteReaderAsync();
+            Assert.IsTrue(await reader.ReadAsync());
+            string rawZip = reader.GetString(0);
+            string rawEmail = reader.GetString(1);
+            Assert.IsTrue(PersonalDataCipher.IsEncrypted(rawZip), "Repaired zip_code must remain encrypted.");
+            Assert.IsTrue(PersonalDataCipher.IsEncrypted(rawEmail), "Sibling contact_email must remain encrypted.");
+            Assert.AreEqual("3011 AB", PersonalDataCipher.Decrypt(rawZip));
+            Assert.AreEqual("enc.person@example.com", PersonalDataCipher.Decrypt(rawEmail));
+        }
+
+        // Corrupt a single ciphertext value directly in SQLite and verify the check flags it instead of crashing.
+        await using (var corruptCmd = connection.CreateCommand())
+        {
+            corruptCmd.CommandText = "UPDATE Clients SET contact_email = 'enc:v1:not-valid-base64!!!' WHERE id = 1";
+            await corruptCmd.ExecuteNonQueryAsync();
+        }
+
+        DataIntegrityReport corruptReport = await services.RunDataIntegrityCheckAsync(new DataIntegrityRepairOptions { DryRun = true });
+        Assert.IsTrue(corruptReport.GetArchiveCandidates().Any(f => f.RuleCode == "CORRUPT_CIPHERTEXT" && f.Entity == "Clients" && f.RecordKey == "1"));
+        Assert.IsFalse(corruptReport.Findings.Any(f => f.RuleCode == "ORPHAN_REFERENCE"), "Raw ID fallback must prevent false orphans.");
     }
 
     private sealed class RecordingLogger<T> : ILogger<T>
