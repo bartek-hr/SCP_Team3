@@ -112,10 +112,10 @@
     <text x="748" y="153" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">CargoHUB C# API (.NET 10)</text>
     <text x="1026" y="152" text-anchor="end" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="10" fill="#e2e8f0">RUNTIME</text>
     <text x="748" y="180" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.0" fill="#334155">ASP.NET Core Web API (uid 10001)</text>
-    <text x="748" y="196" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.0" fill="#334155">V1: /api/v1/* (14 resources)</text>
+    <text x="748" y="196" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.0" fill="#334155">V1: /api/v1/* (12 resources)</text>
     <text x="748" y="212" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.0" fill="#334155">V2: /api/v2/users, /api/v2/roles</text>
-    <text x="748" y="228" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.0" fill="#334155">Middleware: ForwardedHeaders,</text>
-    <text x="748" y="244" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.0" fill="#334155">  CORS, Static/DocFX, ApiKeyAuth</text>
+    <text x="748" y="228" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.0" fill="#334155">Middleware: UseHttpSecurity(),</text>
+    <text x="748" y="244" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.0" fill="#334155">  Static/DocFX, ApiKeyAuth</text>
     <text x="748" y="260" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.0" fill="#334155">Validatie: RFC 9457 problem+json</text>
     <text x="748" y="276" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.0" fill="#334155">Docs: DocFX (_site) + Scalar/Swagger</text>
   </g>

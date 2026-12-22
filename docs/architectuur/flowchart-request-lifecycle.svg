@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="860" viewBox="0 0 1340 860" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="880" viewBox="0 0 1340 880" role="img" aria-labelledby="t d">
   <title id="t">Flowchart — API Request Lifecycle &amp; Verwerking</title>
   <desc id="d">Van inkomend HTTP-request tot EF Core SaveChanges, inclusief V1/V2-autorisatie, validatie en RFC 9457 foutafhandeling</desc>
   <defs>
@@ -33,7 +33,7 @@
       <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
     </filter>
   </defs>
-  <rect width="1340" height="860" fill="#f8fafc"/>
+  <rect width="1340" height="880" fill="#f8fafc"/>
   <rect x="0" y="0" width="1340" height="64" fill="#101e35"/>
   <rect x="0" y="64" width="1340" height="3" fill="#14b8a6"/>
   <text x="28" y="31" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="20" font-weight="700" fill="#f8fafc">Flowchart — API Request Lifecycle &amp; Verwerking</text>
@@ -43,7 +43,7 @@
   <g filter="url(#shadow)">
     <rect x="260" y="162" width="320" height="44" rx="8" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5"/>
     <text x="420" y="180" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0c4a6e">UseHttpSecurity() (Headers + CORS)</text>
-    <text x="420" y="196" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.8" fill="#475569">Preflight OPTIONS wordt beantwoord vóór API-key check</text>
+    <text x="420" y="196" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.8" fill="#475569">ForwardedHeaders → headers/CSP/HSTS → CORS → Static/DocFX</text>
   </g>
   <g filter="url(#shadow)">
     <polygon points="420,226 560,260 420,294 280,260" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
@@ -51,9 +51,9 @@
     <text x="420" y="272" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.0" fill="#92400e">/api/v* ?</text>
   </g>
   <g filter="url(#shadow)">
-    <rect x="640" y="236" width="310" height="48" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.5"/>
-    <text x="795" y="256" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#115e59">Openbare route (geen key)</text>
-    <text x="795" y="272" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.8" fill="#475569">/swagger · /scalar · /openapi/v1.json · /docs · /health/ready</text>
+    <rect x="640" y="236" width="330" height="48" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.5"/>
+    <text x="805" y="256" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#115e59">Openbare route (geen key)</text>
+    <text x="805" y="272" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.3" fill="#475569">/swagger · /scalar · /openapi/v1.json · /docs · /api · /health/ready</text>
   </g>
   <g filter="url(#shadow)">
     <rect x="255" y="322" width="330" height="46" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.5"/>
@@ -92,8 +92,8 @@
   </g>
   <g filter="url(#shadow)">
     <rect x="640" y="578" width="270" height="46" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
-    <text x="775" y="597" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#991b1b">400 Bad Request (problem+json)</text>
-    <text x="775" y="613" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.8" fill="#475569">Ongeldige JSON of padparam (incl. veldpad)</text>
+    <text x="775" y="597" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#991b1b">400 Bad Request</text>
+    <text x="775" y="613" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.4" fill="#475569">JSON-body: problem+json · padparam: lege body</text>
   </g>
   <g filter="url(#shadow)">
     <rect x="255" y="650" width="330" height="50" rx="8" fill="#f0f9ff" stroke="#1d4ed8" stroke-width="1.5"/>
@@ -106,17 +106,17 @@
     <text x="785" y="687" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.8" fill="#475569">404: null · 400: ArgumentException · 409: InvalidOp</text>
   </g>
   <g filter="url(#shadow)">
-    <rect x="255" y="728" width="330" height="54" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.5"/>
-    <text x="420" y="751" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#115e59">Access-laag (EF Core 10 → SaveChanges)</text>
-    <text x="420" y="767" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.8" fill="#475569">Reads: AsNoTracking() · Orders/Shipments PUT:</text>
+    <rect x="255" y="728" width="330" height="68" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.5"/>
+    <text x="420" y="749" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#115e59">Access-laag (EF Core 10 → SaveChanges)</text>
+    <text x="420" y="766" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.7" fill="#475569">Reads: AsNoTracking() · Orders/Shipments PUT:</text>
+    <text x="420" y="782" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.5" fill="#0f766e">delta op voorraadlocatie met hoogste QuantityOnHand</text>
   </g>
-  <text x="420" y="773" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.5" fill="#0f766e">delta op voorraadlocatie met hoogste QuantityOnHand</text>
   <g filter="url(#shadow)">
     <rect x="640" y="732" width="290" height="46" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
     <text x="785" y="751" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#991b1b">409 Conflict (DbUpdateException)</text>
     <text x="785" y="767" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.8" fill="#475569">Vangnet bij gelijktijdige unique/FK-conflicten</text>
   </g>
-  <g filter="url(#shadow)"><rect x="270" y="802" width="300" height="36" rx="18" fill="#0f766e" stroke="#0f766e" stroke-width="1.5"/><text x="420" y="824" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">200 OK / 201 Created (+ Location bij V2)</text></g>
+  <g filter="url(#shadow)"><rect x="270" y="818" width="300" height="36" rx="18" fill="#0f766e" stroke="#0f766e" stroke-width="1.5"/><text x="420" y="840" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">200 OK / 201 Created (+ Location bij V2)</text></g>
   <g filter="url(#shadow)">
     <rect x="980" y="96" width="330" height="240" rx="8" fill="#ffffff" stroke="#101e35" stroke-width="1.4"/>
     <path d="M 980 104 Q 980 96 988 96 L 1302 96 Q 1310 96 1310 104 L 1310 124 L 980 124 Z" fill="#101e35"/>
@@ -170,7 +170,7 @@
   <path d="M 585 755 L 638 755" fill="none" stroke="#dc2626" stroke-width="1.6" marker-end="url(#arrow-red)"/>
   <rect x="582" y="737" width="58" height="15" rx="3" fill="#f8fafc" opacity="0.95"/>
   <text x="611" y="748" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10" font-weight="600" fill="#dc2626">conflict</text>
-  <path d="M 420 782 L 420 800" fill="none" stroke="#0f766e" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
-  <text x="28" y="846" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#64748b">Bron: Program.cs, Security/ApiKeyAuthorization.cs, Framework/HandlerInvoker.cs, Handlers/WriteResponse.cs, Logics/Validation.cs en Access/*.cs.</text>
-  <text x="1312" y="846" text-anchor="end" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#94a3b8">SCP Team 3 · CargoHUB WMS</text>
+  <path d="M 420 796 L 420 816" fill="none" stroke="#0f766e" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+  <text x="28" y="868" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#64748b">Bron: Program.cs, Security/ApiKeyAuthorization.cs, Framework/HandlerInvoker.cs, Handlers/WriteResponse.cs, Logics/Validation.cs en Access/*.cs.</text>
+  <text x="1312" y="868" text-anchor="end" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#94a3b8">SCP Team 3 · CargoHUB WMS</text>
 </svg>

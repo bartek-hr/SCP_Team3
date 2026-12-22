@@ -14,8 +14,8 @@ Deze pagina documenteert twee kernviews op basis van `Program.cs`, `Framework/`,
 ```mermaid
 flowchart TD
     REQ(["Inkomend HTTP-request<br/>(via Cloudflare → fv-nginx)"])
-    HDR["UseForwardedHeaders()<br/>(X-Forwarded-For / Proto)"]
-    CORS["UseHttpSecurity()<br/>(ForwardedHeaders, headers/CSP, CORS)"]
+    SEC["UseHttpSecurity()<br/>(ForwardedHeaders, headers/CSP/HSTS, CORS)"]
+    STAT["StaticFiles (/) &amp; DocFX (/docs, /api)"]
     STATIC{"Is pad /api/v* ?<br/>(ApiKeyAuthorization.IsApiRequest)"}
     DOCS["Openbare route:<br/>/swagger, /scalar, /openapi/v1.json,<br/>/docs, /api, /health/ready"]
 
@@ -31,9 +31,9 @@ flowchart TD
     V1["V1 Handler (Handlers/*)<br/>6 legacy-apps met per-resource rechten"]
     V2["V2 Handler (Handlers/V2/*)<br/>/api/v2/users · /api/v2/roles<br/>alleen user_admin_portal"]
 
-    BIND["HandlerInvoker:<br/>route-params &amp; JSON binding<br/>(Request / Request&lt;T&gt;)"]
+    BIND["HandlerInvoker:<br/>JSON-body binding (Request / Request&lt;T&gt;)"]
     BINDERR{"Binding geldig?"}
-    E400B(["400 Bad Request<br/>(RFC 9457 problem details)"])
+    E400B(["400 Bad Request<br/>JSON-body: problem+json<br/>ongeldige padparam: lege body"])
 
     LOGIC["Logic-laag (Logics/*)<br/>Validation.* + domeinregels<br/>(bestaande FK's, datums, unieke items,<br/>TransferStatus == Scheduled bij PUT)"]
     LOGICRES{"Resultaat?"}
@@ -46,7 +46,7 @@ flowchart TD
     E409DB(["409 Conflict<br/>DbUpdateException → problem+json"])
     OK(["200 OK / 201 Created<br/>(+ Location header bij V2 POST)"])
 
-    REQ --> HDR --> CORS --> STATIC
+    REQ --> SEC --> STAT --> STATIC
     STATIC -- "Nee" --> DOCS
     STATIC -- "Ja" --> KEY --> FOUND
     FOUND -- "Nee" --> E401

@@ -118,7 +118,7 @@
     <text x="760" y="453" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Multi-stage Dockerfile pipeline (lokaal op Pi)</text>
     <text x="1362" y="452" text-anchor="end" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="10" fill="#e2e8f0">BUILD GATE</text>
     <text x="760" y="480" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.2" fill="#334155">build (sdk:10.0) → test (dotnet test) → publish → runtime (aspnet:10.0, uid 10001)</text>
-    <text x="760" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.2" fill="#334155">Falende test stopt de build; oude container blijft draaien tot nieuwe healthy is</text>
+    <text x="760" y="496" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.2" fill="#334155">Oude container stopt vlak vóór swap (1 SQLite-writer); bij fout herstart rollback hem automatisch</text>
   </g>
   <rect x="48" y="554" width="428" height="200" rx="12" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.5" stroke-dasharray="7 4"/>
   <text x="62" y="574" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.4" fill="#0f766e">DOCKER --internal: fv-main (isolated gateway)</text>
