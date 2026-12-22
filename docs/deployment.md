@@ -111,9 +111,11 @@ What it checks (with short retries, failing non-zero on any failure):
 
 - `GET /health/ready` returns `200` with JSON `{"status": "ready"}`.
 - `GET /swagger` returns `200` (Swagger UI HTML) or redirects to `/swagger/index.html` returning `200`.
-- `GET /openapi/v1.json` returns `200` with valid JSON containing `openapi` metadata and `paths`.
+- `GET /openapi/v1.json` returns `200` with valid JSON containing `openapi` metadata and a non-empty `paths` object.
 - `GET /api/v1/warehouses` returns `401` without an `API_KEY` header.
 - When the optional `API_KEY` environment variable is set (in CI, `secrets.SMOKE_TEST_API_KEY`), `GET /api/v1/warehouses` also returns `200` with that header (the key is passed via a temporary `0600` curl header file and never logged).
+
+Note: `deploy.yml` reads the deployed hostname from `deployments.json` (falling back to `FV_MAIN_HOST`/`FV_DEV_HOST`). Because `finalversion deploy` removes the previous container/image before returning, a failing smoke test fails the workflow run as an alert without automatically rolling back.
 
 Options and environment variables: `--base-url` (`SMOKE_BASE_URL`, default `http://127.0.0.1:8080`), `--host` (`SMOKE_HOST`), `--auth-path` (`SMOKE_AUTH_PATH`, default `/api/v1/warehouses`), `--retries` (`SMOKE_RETRIES`, default `5`), `--retry-delay` (`SMOKE_RETRY_DELAY`, default `2`), `--timeout` (`SMOKE_TIMEOUT`, default `10`), and optional `API_KEY`.
 

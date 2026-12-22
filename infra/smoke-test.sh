@@ -195,7 +195,7 @@ http_get() {
   local status=""
   if ! status=$(curl "${args[@]}" "$url" 2>"$ERR_FILE"); then
     LAST_STATUS="000"
-    LAST_DETAIL=$(tr '\r\n' ' ' < "$ERR_FILE" | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//')
+    LAST_DETAIL=$(tr '\r\n' ' ' < "$ERR_FILE" | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//')
     LAST_DETAIL=${LAST_DETAIL:-curl request failed}
     return 1
   fi
@@ -217,15 +217,19 @@ PY
 }
 
 is_swagger_redirect_target() {
-  python3 - "$1" <<'PY'
+  python3 - "$1" "$HOST_HEADER" "$BASE_URL" <<'PY'
 import sys
 from urllib.parse import urlsplit
-raw = sys.argv[1].strip()
+raw, host_header, base_url = sys.argv[1].strip(), sys.argv[2].strip(), sys.argv[3].strip()
 if not raw:
     raise SystemExit(1)
 parts = urlsplit(raw)
 if parts.scheme and parts.scheme not in ("http", "https"):
     raise SystemExit(1)
+if parts.netloc:
+    expected = (host_header or urlsplit(base_url).netloc).lower()
+    if parts.netloc.lower() != expected:
+        raise SystemExit(1)
 path = parts.path
 raise SystemExit(0 if path in ("/swagger/index.html", "swagger/index.html") else 1)
 PY
@@ -331,8 +335,8 @@ if not isinstance(version, str) or not version.strip():
     print("missing non-empty 'openapi' metadata field")
     raise SystemExit(1)
 paths = doc.get("paths")
-if not isinstance(paths, dict):
-    print("missing 'paths' object")
+if not isinstance(paths, dict) or len(paths) == 0:
+    print("missing or empty 'paths' object")
     raise SystemExit(1)
 print(f"openapi={version}, paths={len(paths)}")
 PY
