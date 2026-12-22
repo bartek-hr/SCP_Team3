@@ -44,3 +44,19 @@ jobs:
           TARGET: ${{ inputs.environment || github.ref_name }}
           COMMIT: ${{ github.sha }}
         run: finalversion deploy "$TARGET" "$COMMIT"
+      - name: Post-deploy smoke test
+        env:
+          TARGET: ${{ inputs.environment || github.ref_name }}
+          SMOKE_BASE_URL: http://127.0.0.1:8080
+          API_KEY: ${{ secrets.SMOKE_TEST_API_KEY }}
+        run: |
+          state_file="${FV_STATE_DIR:-/var/lib/finalversion}/deployments.json"
+          host=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print(d.get("deployments",{}).get(sys.argv[2],{}).get("hostname",""))' "$state_file" "$TARGET" 2>/dev/null || true)
+          if [ -z "$host" ]; then
+            case "$TARGET" in
+              main) host="${FV_MAIN_HOST:-finalversion.dev}" ;;
+              dev) host="${FV_DEV_HOST:-dev.finalversion.dev}" ;;
+              *) echo "Unsupported deployment target: $TARGET" >&2; exit 2 ;;
+            esac
+          fi
+          "$GITHUB_WORKSPACE/infra/smoke-test.sh" "$SMOKE_BASE_URL" "$host"
