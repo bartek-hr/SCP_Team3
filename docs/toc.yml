@@ -10,6 +10,8 @@
   href: validatie-voorraad-logistiek.md
 - name: Oorspronkelijke ordernummers
   href: ordernummers.md
+- name: Corrupte records herkennen en repareren
+  href: corrupte-records.md
 - name: Database-indexen en query-optimalisatie
   href: performance-indexen.md
 - name: HTTP-beveiliging (CORS en headers)

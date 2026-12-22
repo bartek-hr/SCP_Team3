@@ -68,6 +68,7 @@ builder.Services.AddScoped<RoleAccess>();
 builder.Services.AddScoped<RoleLogic>();
 builder.Services.AddScoped<UserAccess>();
 builder.Services.AddScoped<UserLogic>();
+builder.Services.AddScoped<DataIntegrityLogic>();
 
 builder.Services.AddHttpSecurity(builder.Configuration);
 
