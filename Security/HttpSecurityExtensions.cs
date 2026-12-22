@@ -18,7 +18,14 @@ public static class HttpSecurityExtensions
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
-        string[] configuredOrigins = configuration.GetSection(AllowedOriginsKey).Get<string[]>() ?? [];
+        IConfigurationSection section = configuration.GetSection(AllowedOriginsKey);
+        if (section.Value is not null)
+        {
+            throw new InvalidOperationException(
+                $"{AllowedOriginsKey} must be a list of origins (for example Cors__AllowedOrigins__0), not a single value.");
+        }
+
+        string[] configuredOrigins = section.Get<string[]>() ?? [];
         List<string> origins = [];
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
 
@@ -36,8 +43,10 @@ public static class HttpSecurityExtensions
                     $"{AllowedOriginsKey} entry '{trimmed}' is not allowed: wildcards are not supported, list every origin explicitly.");
             }
 
-            string withoutTrailingSlash = trimmed.TrimEnd('/');
-            if (!Uri.TryCreate(withoutTrailingSlash, UriKind.Absolute, out Uri? uri) ||
+            string withoutTrailingSlash = trimmed.EndsWith('/') ? trimmed[..^1] : trimmed;
+            if (trimmed.Contains('?') ||
+                trimmed.Contains('#') ||
+                !Uri.TryCreate(withoutTrailingSlash, UriKind.Absolute, out Uri? uri) ||
                 !(uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
                   uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) ||
                 string.IsNullOrEmpty(uri.Host) ||

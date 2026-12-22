@@ -86,12 +86,33 @@ public sealed class HttpSecurityTests : DatabaseTest
     [DataRow("   ")]
     [DataRow("ftp://example.com")]
     [DataRow("https://example.com/api")]
+    [DataRow("https://example.com///")]
+    [DataRow("https://example.com?")]
+    [DataRow("https://example.com#")]
     [DataRow("https://example.com?a=1")]
     [DataRow("https://example.com#top")]
     [DataRow("https://user:pass@example.com")]
     public void ResolveAllowedOriginsRejectsInvalidEntries(string origin)
     {
         IConfiguration configuration = CreateConfiguration("https://valid.example", origin);
+
+        InvalidOperationException exception = Assert.ThrowsException<InvalidOperationException>(
+            () => HttpSecurityExtensions.ResolveAllowedOrigins(configuration));
+
+        StringAssert.Contains(exception.Message, HttpSecurityExtensions.AllowedOriginsKey);
+    }
+
+    [DataTestMethod]
+    [DataRow("*")]
+    [DataRow("https://app.example")]
+    public void ResolveAllowedOriginsRejectsScalarValue(string value)
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [HttpSecurityExtensions.AllowedOriginsKey] = value,
+            })
+            .Build();
 
         InvalidOperationException exception = Assert.ThrowsException<InvalidOperationException>(
             () => HttpSecurityExtensions.ResolveAllowedOrigins(configuration));
@@ -108,8 +129,33 @@ public sealed class HttpSecurityTests : DatabaseTest
 
         Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode);
         Assert.AreEqual(AllowedOrigin, GetHeader(response, CorsHeader));
+        Assert.IsNull(GetHeader(response, "Access-Control-Allow-Credentials"));
         Assert.AreEqual("600", GetHeader(response, "Access-Control-Max-Age"));
         StringAssert.Contains(GetHeader(response, "Access-Control-Allow-Headers"), ApiKeyAuthorization.HeaderName);
+        AssertBaselineHeaders(response);
+        Assert.AreEqual("default-src 'none'; frame-ancestors 'none'", GetHeader(response, "Content-Security-Policy"));
+    }
+
+    [TestMethod]
+    public async Task PreflightDoesNotAllowDisallowedMethodOrHeaderAsync()
+    {
+        await StartAsync(Environments.Production, AllowedOrigin);
+
+        using HttpRequestMessage badMethodRequest = new(HttpMethod.Options, "/api/v1/clients");
+        badMethodRequest.Headers.TryAddWithoutValidation("Origin", AllowedOrigin);
+        badMethodRequest.Headers.TryAddWithoutValidation("Access-Control-Request-Method", "TRACE");
+        HttpResponseMessage badMethod = await _client.SendAsync(badMethodRequest);
+
+        using HttpRequestMessage badHeaderRequest = new(HttpMethod.Options, "/api/v1/clients");
+        badHeaderRequest.Headers.TryAddWithoutValidation("Origin", AllowedOrigin);
+        badHeaderRequest.Headers.TryAddWithoutValidation("Access-Control-Request-Method", "GET");
+        badHeaderRequest.Headers.TryAddWithoutValidation("Access-Control-Request-Headers", "X-Evil");
+        HttpResponseMessage badHeader = await _client.SendAsync(badHeaderRequest);
+
+        Assert.AreEqual(HttpStatusCode.NoContent, badMethod.StatusCode);
+        Assert.IsFalse(GetHeader(badMethod, "Access-Control-Allow-Methods")?.Contains("TRACE", StringComparison.OrdinalIgnoreCase) is true);
+        Assert.AreEqual(HttpStatusCode.NoContent, badHeader.StatusCode);
+        Assert.IsFalse(GetHeader(badHeader, "Access-Control-Allow-Headers")?.Contains("X-Evil", StringComparison.OrdinalIgnoreCase) is true);
     }
 
     [TestMethod]
@@ -157,17 +203,26 @@ public sealed class HttpSecurityTests : DatabaseTest
         await StartAsync(Environments.Production, AllowedOrigin);
 
         HttpResponseMessage ok = await SendAsync(HttpMethod.Get, "/api/v1/clients", ReaderKey, origin: null);
-        HttpResponseMessage unauthorized = await SendAsync(HttpMethod.Get, "/api/v1/clients", key: null, origin: null);
-        HttpResponseMessage forbidden = await SendAsync(HttpMethod.Post, "/api/v1/clients", ReaderKey, origin: null);
+        HttpResponseMessage unauthorized = await SendAsync(HttpMethod.Get, "/api/v1/clients", key: null, origin: AllowedOrigin);
+        HttpResponseMessage forbidden = await SendAsync(HttpMethod.Post, "/api/v1/clients", ReaderKey, origin: AllowedOrigin);
+        HttpResponseMessage notFound = await SendAsync(HttpMethod.Get, "/does-not-exist", key: null, origin: null);
 
         Assert.AreEqual(HttpStatusCode.OK, ok.StatusCode);
         Assert.AreEqual(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
         Assert.AreEqual(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, notFound.StatusCode);
+        Assert.AreEqual(AllowedOrigin, GetHeader(unauthorized, CorsHeader));
+        Assert.AreEqual(AllowedOrigin, GetHeader(forbidden, CorsHeader));
+        Assert.IsNull(GetHeader(unauthorized, "Access-Control-Allow-Credentials"));
+        Assert.IsNull(GetHeader(forbidden, "Access-Control-Allow-Credentials"));
         foreach (HttpResponseMessage response in new[] { ok, unauthorized, forbidden })
         {
             AssertBaselineHeaders(response);
             Assert.AreEqual("default-src 'none'; frame-ancestors 'none'", GetHeader(response, "Content-Security-Policy"));
         }
+
+        AssertBaselineHeaders(notFound);
+        Assert.AreEqual("frame-ancestors 'none'", GetHeader(notFound, "Content-Security-Policy"));
     }
 
     [DataTestMethod]
@@ -193,6 +248,18 @@ public sealed class HttpSecurityTests : DatabaseTest
         await StartAsync(Environments.Production, baseAddress: "https://localhost");
 
         HttpResponseMessage response = await SendAsync(HttpMethod.Get, "/health/ready", key: null, origin: null);
+
+        Assert.AreEqual("max-age=31536000", GetHeader(response, HstsHeader));
+    }
+
+    [TestMethod]
+    public async Task HstsIsSentOverForwardedHttpsInProductionAsync()
+    {
+        await StartAsync(Environments.Production, baseAddress: "http://localhost");
+
+        using HttpRequestMessage request = new(HttpMethod.Get, "/health/ready");
+        request.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+        HttpResponseMessage response = await _client.SendAsync(request);
 
         Assert.AreEqual("max-age=31536000", GetHeader(response, HstsHeader));
     }
