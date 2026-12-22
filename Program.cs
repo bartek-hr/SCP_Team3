@@ -5,11 +5,11 @@ using CargoHUB.Logics;
 using CargoHUB.Security;
 using Microsoft.OpenApi;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.FileProviders;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 // The key for personal data comes from the environment and is never stored in the repository.
 PersonalDataCipher.Configure(
@@ -69,22 +69,7 @@ builder.Services.AddScoped<RoleLogic>();
 builder.Services.AddScoped<UserAccess>();
 builder.Services.AddScoped<UserLogic>();
 
-// Production traffic can reach the app only through the local nginx proxy, which
-// sets the original scheme and client IP. App containers have no published ports.
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownNetworks.Clear();
-    options.KnownProxies.Clear();
-});
-
-builder.Services.AddCors(options =>
-{
-    options.AddDefaultPolicy(policy =>
-        policy.AllowAnyOrigin()
-            .AllowAnyHeader()
-            .AllowAnyMethod());
-});
+builder.Services.AddHttpSecurity(builder.Configuration);
 
 builder.Services.AddOpenApi("v1", options =>
 {
@@ -118,8 +103,7 @@ builder.Services.AddOpenApi("v1", options =>
 
 var app = builder.Build();
 
-app.UseForwardedHeaders();
-app.UseCors();
+app.UseHttpSecurity();
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(swaggerUiPath),

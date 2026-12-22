@@ -21,6 +21,7 @@ FV_MAIN_HOST=${FV_MAIN_HOST:-finalversion.dev}
 FV_DEV_HOST=${FV_DEV_HOST:-dev.finalversion.dev}
 FV_PREVIEW_DOMAIN=${FV_PREVIEW_DOMAIN:-finalversion.dev}
 FV_IDLE_SECONDS=${FV_IDLE_SECONDS:-1800}
+FV_DEPLOY_START_TIMEOUT=${FV_DEPLOY_START_TIMEOUT:-600}
 FV_BUILD_NETWORK=${FV_BUILD_NETWORK:-host}
 # Holds CARGOHUB_ENCRYPTION_KEY for the application containers. It lives only on the
 # server and must be readable by the user that runs deployments.
@@ -46,6 +47,7 @@ valid_host() { [[ $1 =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]
 init() {
   need docker; need python3; need flock
   [[ -f $COMPOSE_FILE ]] || fail "FV_SOURCE_DIR must point at an SCP_Team3 checkout"
+  [[ $FV_DEPLOY_START_TIMEOUT =~ ^[1-9][0-9]*$ ]] || fail "FV_DEPLOY_START_TIMEOUT must be a positive integer"
   mkdir -p "$FV_STATE_DIR" "$FV_NGINX_CONF_DIR"
   touch "$LOCK_FILE"
   if [[ $EUID -eq 0 ]]; then
@@ -56,7 +58,14 @@ init() {
   export FV_NGINX_CONF_DIR
 }
 
-with_lock() { ( flock -x 9; "$@" ) 9>"$LOCK_FILE"; }
+with_lock() {
+  exec 9>"$LOCK_FILE"
+  flock -x 9
+  "$@"
+  local rc=$?
+  exec 9>&-
+  return "$rc"
+}
 bootstrap() {
   init
   docker compose -f "$COMPOSE_FILE" up -d nginx
@@ -64,7 +73,9 @@ bootstrap() {
     [[ $key =~ ^(main|dev|pr-[1-9][0-9]*)$ ]] || continue
     local network="fv-$key"
     docker network inspect "$network" >/dev/null 2>&1 || continue
-    if ! docker network inspect "$network" --format '{{range .Containers}}{{println .Name}}{{end}}' | rg -qx 'fv-nginx'; then
+    local nginx_attached
+    nginx_attached=$(docker network inspect "$network" --format '{{range .Containers}}{{if eq .Name "fv-nginx"}}true{{end}}{{end}}')
+    if [[ $nginx_attached != true ]]; then
       docker network connect "$network" fv-nginx
     fi
   done < <(python3 - "$STATE_FILE" <<'PY'
@@ -176,13 +187,83 @@ EOF
 }
 
 wait_healthy() {
-  local container=$1 deadline=$((SECONDS + 80)) state
+  local container=$1 start=$SECONDS deadline=$((SECONDS + FV_DEPLOY_START_TIMEOUT)) next_log=$((SECONDS + 15))
+  local info status health logs
   while (( SECONDS < deadline )); do
-    state=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container" 2>/dev/null || true)
-    [[ $state == healthy || $state == running ]] && return 0
+    info=$(docker inspect --format '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container" 2>/dev/null || true)
+    status=${info%%|*}
+    health=${info#*|}
+    if [[ $health == healthy ]] || [[ -z $health && $status == running ]]; then
+      return 0
+    fi
+    if [[ $status == exited || $status == dead || $status == restarting ]]; then
+      docker logs --tail 80 "$container" >&2 || true
+      return 1
+    fi
+    if [[ $health == unhealthy ]]; then
+      # A crashed .NET startup is reported unhealthy right away; a slow migration
+      # (Kestrel not yet bound) is also unhealthy but must keep being waited for.
+      logs=$(docker logs --tail 500 "$container" 2>&1 || true)
+      if grep -q 'Unhandled exception' <<<"$logs"; then
+        docker logs --tail 80 "$container" >&2 || true
+        return 1
+      fi
+    fi
+    if (( SECONDS >= next_log )); then
+      printf 'waiting for %s (status=%s health=%s %ss/%ss)\n' "$container" "${status:-unknown}" "${health:-none}" "$((SECONDS - start))" "$FV_DEPLOY_START_TIMEOUT"
+      next_log=$((SECONDS + 15))
+    fi
     sleep 1
   done
+  docker logs --tail 40 "$container" >&2 || true
   return 1
+}
+
+# State for rollback_deploy. with_lock runs in the main shell so signal and EXIT
+# traps fire in the process directly receiving INT/TERM and share these globals.
+_deploy_active=false
+_deploy_committed=false
+_deploy_container=""
+_deploy_old_container=""
+_deploy_existing=""
+_deploy_backup=""
+_deploy_old_was_running=false
+_deploy_config_written=false
+
+# Restore the previous deployment. Safe to call more than once.
+rollback_deploy() {
+  # Ignore further signals so cleanup cannot be interrupted half-way.
+  trap '' INT TERM
+  _deploy_active=false
+  if [[ -n $_deploy_backup && -f $_deploy_backup ]]; then
+    if mv "$_deploy_backup" "$_deploy_existing"; then
+      nginx_reload >/dev/null 2>&1 || true
+    else
+      printf 'finalversion: warning: failed to restore %s from %s\n' "$_deploy_existing" "$_deploy_backup" >&2
+    fi
+    _deploy_backup=""
+  elif [[ $_deploy_config_written == true && -n $_deploy_existing ]]; then
+    rm -f "$_deploy_existing" || true
+    nginx_reload >/dev/null 2>&1 || true
+  fi
+  _deploy_config_written=false
+  if [[ -n $_deploy_container ]]; then
+    docker stop --time 30 "$_deploy_container" >/dev/null 2>&1 || true
+    docker rm -f "$_deploy_container" >/dev/null 2>&1 || true
+    _deploy_container=""
+  fi
+  if [[ $_deploy_old_was_running == true && -n $_deploy_old_container ]]; then
+    docker start "$_deploy_old_container" >/dev/null 2>&1 || true
+  fi
+  _deploy_old_was_running=false
+}
+
+rollback_on_exit() {
+  local rc=$?
+  if [[ $_deploy_active == true && $_deploy_committed == false ]]; then
+    rollback_deploy
+  fi
+  return "$rc"
 }
 
 run_deploy() {
@@ -198,35 +279,68 @@ run_deploy() {
   local container="fv-$key-${sha:0:12}-$(date +%s)-$RANDOM" old=() old_container old_image
   mapfile -t old < <(state_get "$key")
   old_container=${old[0]:-}; old_image=${old[1]:-}
+  local existing="$FV_NGINX_CONF_DIR/$key.conf" backup="$FV_NGINX_CONF_DIR/.$key.conf.previous"
+
+  _deploy_active=false
+  _deploy_committed=false
+  _deploy_container=$container
+  _deploy_old_container=$old_container
+  _deploy_existing=$existing
+  _deploy_backup=""
+  _deploy_old_was_running=false
+  _deploy_config_written=false
+  rm -f "$backup"
 
   docker network inspect "$network" >/dev/null 2>&1 || \
     docker network create --internal --opt com.docker.network.bridge.gateway_mode_ipv4=isolated "$network" >/dev/null
   docker volume create "$volume" >/dev/null
   docker build --network "$FV_BUILD_NETWORK" --tag "$image" "$FV_SOURCE_DIR"
   docker rm -f "$container" >/dev/null 2>&1 || true
-  docker run --detach --name "$container" --network "$network" \
+
+  # Stop the old container first so two instances never share the data volume.
+  # Any failure or termination from here until state_put succeeds restores it.
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'rollback_on_exit' EXIT
+  _deploy_active=true
+  if [[ -n $old_container && $(docker inspect --format '{{.State.Status}}' "$old_container" 2>/dev/null || true) == running ]]; then
+    _deploy_old_was_running=true
+    docker stop --time 30 "$old_container" >/dev/null
+  fi
+
+  if ! docker run --detach --name "$container" --network "$network" \
     --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m \
     --mount "type=volume,src=$volume,dst=/app/data" \
     --env-file "$FV_APP_ENV_FILE" \
     --cap-drop ALL --security-opt no-new-privileges:true \
-    --pids-limit 256 --memory 1g --cpus 1.5 --restart unless-stopped "$image" >/dev/null
+    --pids-limit 256 --memory 1g --cpus 1.5 --restart unless-stopped "$image" >/dev/null; then
+    rollback_deploy
+    fail "replacement could not start; previous deployment was restored"
+  fi
   docker network connect "$network" fv-nginx 2>/dev/null || true
 
   if ! wait_healthy "$container"; then
-    docker rm -f "$container" >/dev/null 2>&1 || true
-    fail "replacement did not become healthy; current deployment was left unchanged"
+    rollback_deploy
+    fail "replacement did not become healthy; previous deployment was restored"
   fi
 
-  local existing="$FV_NGINX_CONF_DIR/$key.conf" backup="$FV_NGINX_CONF_DIR/.$key.conf.previous"
-  [[ -f $existing ]] && cp "$existing" "$backup" || rm -f "$backup"
-  render_config "$key" "$kind" "$host" "$container"
-  if ! nginx_reload; then
-    [[ -f $backup ]] && mv "$backup" "$existing" || rm -f "$existing"
-    docker rm -f "$container" >/dev/null 2>&1 || true
-    fail "nginx rejected the replacement configuration"
+  if [[ -f $existing ]]; then
+    cp "$existing" "$backup"
+    _deploy_backup=$backup
   fi
-  rm -f "$backup"
+  render_config "$key" "$kind" "$host" "$container"
+  _deploy_config_written=true
+  if ! nginx_reload; then
+    rollback_deploy
+    fail "nginx rejected the replacement configuration; previous deployment was restored"
+  fi
   state_put "$key" "$kind" "$host" "$container" "$image"
+  _deploy_committed=true
+  _deploy_active=false
+  trap - INT TERM EXIT
+  rm -f "$backup"
+  _deploy_backup=""
+  _deploy_container=""
 
   if [[ -n $old_container && $old_container != "$container" ]]; then
     docker rm -f "$old_container" >/dev/null 2>&1 || true

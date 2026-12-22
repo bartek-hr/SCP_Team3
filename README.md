@@ -73,7 +73,7 @@ export CARGOHUB_ADMIN_API_KEY="$(openssl rand -base64 32)"
 Adres- en contactgegevens van klanten en leveranciers staan versleuteld in de database. Lokaal (`Development`) gebruikt de applicatie een vaste ontwikkelsleutel. In productie komt de sleutel uit de omgevingsvariabele `CARGOHUB_ENCRYPTION_KEY`; zie [docs/deployment.md](docs/deployment.md).
 
 <details>
-<summary><strong>Configuratie van de database</strong></summary>
+<summary><strong>Configuratie</strong></summary>
 
 De standaardconfiguratie staat in `appsettings.json` en `appsettings.Development.json`. Je kunt instellingen ook via omgevingsvariabelen instellen:
 
@@ -81,6 +81,7 @@ De standaardconfiguratie staat in `appsettings.json` en `appsettings.Development
 | :--- | :--- | :--- |
 | `DataDirectory` | `DataDirectory` | Map voor `data.sqlite`; standaard `Datasource/` |
 | `ConnectionStrings:DefaultConnection` | `ConnectionStrings__DefaultConnection` | Eigen SQLite-connectionstring; heeft voorrang op het standaard databasepad |
+| `Cors:AllowedOrigins` | `Cors__AllowedOrigins__0`, `...` | Toegestane cross-origin browser-origins; standaard leeg (`[]`) in productie (geen `AllowAnyOrigin()`). `*` wordt in alle omgevingen geweigerd; lokale origins staan in `appsettings.Development.json` |
 
 </details>
 
@@ -121,7 +122,23 @@ docker build -t cargohub:local .
 
 Werk op een eigen featurebranch en open een PR naar `dev`. Houd wijzigingen gericht en vermeld in de PR wat is getest. Als je een EF-model wijzigt, controleer dan ook de bijbehorende migration en model snapshot.
 
-De huidige GitHub-testworkflow wordt geactiveerd voor PR’s naar `main` of `master`. Voer voor een PR naar `dev` daarom zelf de tests uit; de deploymentbuild bevat eveneens een teststap.
+De GitHub-workflow `.NET tests` (`.github/workflows/dotnet-tests.yml`) draait op elke PR naar `dev`, `main` en `master`. Naast de tests controleert deze workflow met `dotnet list package --vulnerable --include-transitive` op kwetsbare NuGet-pakketten. De deploymentbuild bevat eveneens een teststap.
+
+### Git-afspraken en release-flow
+
+Deze afspraken horen bij #94.
+
+- **Branches.** Werk vanaf `dev` op een eigen feature- of fix-branch en open een PR naar `dev`. Promoveer `dev` naar `main` uitsluitend via een gereviewde release-PR met een gewone merge commit (geen squash). Direct pushen naar `dev` of `main` is niet toegestaan, in lijn met de branch-protection-afspraken uit #90.
+- **Reviews en CI.** Vul altijd [`.github/pull_request_template.md`](.github/pull_request_template.md) in: issue-link, testbewijs en V1-check. Voor een merge zijn minimaal één approval van een ander teamlid en een groene `.NET tests`-workflow (inclusief de controle op kwetsbare pakketten) vereist.
+- **Eigen Git-auteur.** Iedereen commit onder de eigen Git-naam en een aan GitHub gekoppeld e-mailadres (`git config user.name` en `git config user.email`), zodat individuele bijdragen traceerbaar zijn. Commit niet onder het account van een teamgenoot; gebruik bij pair programming eventueel een `Co-authored-by:`-regel.
+
+**Release-flow (`dev` → `main`)**
+
+1. Controleer dat `dev` groen is en gezond draait op `dev.finalversion.dev`.
+2. Open een release-PR van `dev` naar `main` met een overzicht van de meegebrachte issues.
+3. Laat de PR reviewen en wacht op een groene `.NET tests`-workflow.
+4. Merge naar `main` met een gewone merge commit (geen squash).
+5. Controleer de Pi-deploy en verifieer `finalversion.dev`: `/health/ready`, `/swagger`, `/docs/`, `/api/`, de API-key en de security headers.
 
 ## Omgevingen
 
@@ -144,6 +161,7 @@ Zie de [deploymenthandleiding](docs/deployment.md) voor installatie, Cloudflare 
 | [Voorbeeldrequests](docs/legacy-api/legacy-api.http) | Uitvoerbare HTTP-requests voor de legacy-API |
 | [Request bodies](docs/legacy-api/request-bodies/) | JSON-voorbeelden per endpoint |
 | [Legacy-modeldocumentatie](docs/legacy-python/api/models/) | Beschrijvingen van de bestaande modellen |
+| [HTTP-beveiliging (CORS en headers)](docs/http-beveiliging.md) | CORS-configuratie, security headers en middleware-volgorde |
 | [Deployment](docs/deployment.md) | De Raspberry Pi-stack en operationele handelingen |
 | [Sprint 0 — taakverdeling](docs/notes/sprint-0/taken-verdeling.md) | Afspraken uit de projectstart |
 
