@@ -9,6 +9,14 @@
         "src": "../docs"
       }
     ],
+    "resource": [
+      {
+        "files": [
+          "architectuur/*.svg"
+        ],
+        "src": "../docs"
+      }
+    ],
     "dest": "_site/docs",
     "template": [
       "default",
