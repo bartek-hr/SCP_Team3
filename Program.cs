@@ -64,6 +64,10 @@ builder.Services.AddScoped<ItemGroupAccess>();
 builder.Services.AddScoped<ItemGroupLogic>();
 builder.Services.AddScoped<ItemAccess>();
 builder.Services.AddScoped<ItemLogic>();
+builder.Services.AddScoped<RoleAccess>();
+builder.Services.AddScoped<RoleLogic>();
+builder.Services.AddScoped<UserAccess>();
+builder.Services.AddScoped<UserLogic>();
 
 builder.Services.AddHttpSecurity(builder.Configuration);
 
@@ -111,6 +115,7 @@ app.UseApiKeyAuthorization();
 
 await app.Services.ApplyMigrationsAsync();
 await app.Services.EncryptPersonalDataAsync();
+await app.Services.SyncAdminApiKeyAsync(builder.Configuration[AdminApiKey.EnvironmentVariable]);
 
 app.MapGet("/swagger", () => Results.File(swaggerUiIndexPath, "text/html"))
     .ExcludeFromDescription();

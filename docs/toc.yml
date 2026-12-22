@@ -14,5 +14,7 @@
   href: performance-indexen.md
 - name: HTTP-beveiliging (CORS en headers)
   href: http-beveiliging.md
+- name: Gebruikers en rollen (V2)
+  href: gebruikersbeheer.md
 - name: Legacy Python API
   href: legacy-python/api/models/clients.md

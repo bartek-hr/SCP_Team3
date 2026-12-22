@@ -81,6 +81,58 @@ public sealed class PersonalDataEncryptionTests : DatabaseTest
     }
 
     [TestMethod]
+    public void UserPersonalDataIsUnreadableInTheDatabase()
+    {
+        var user = new User
+        {
+            Username = "j.jansen",
+            DisplayName = "Jan Jansen",
+            Email = "j.jansen@example.com",
+            ApiKeyHash = ApiKeyHasher.Hash("personal-key"),
+            CreatedAt = TestData.CreatedAt,
+            UpdatedAt = TestData.UpdatedAt,
+        };
+        Context.Users.Add(user);
+        Context.SaveChanges();
+        Context.ChangeTracker.Clear();
+
+        Dictionary<string, string> row = ReadRow(Context, "Users", user.Id);
+        AssertEncrypted(row["display_name"], "display_name");
+        AssertEncrypted(row["email"], "email");
+        Assert.AreEqual("j.jansen", row["username"]);
+
+        User stored = Context.Users.AsNoTracking().Single(stored => stored.Id == user.Id);
+        Assert.AreEqual("Jan Jansen", stored.DisplayName);
+        Assert.AreEqual("j.jansen@example.com", stored.Email);
+    }
+
+    // The email of a user is optional. The startup step must skip NULL instead of failing on it.
+    [TestMethod]
+    public async Task StartupEncryptsUsersWithoutAnEmailAsync()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using ServiceProvider services = new ServiceCollection()
+            .AddDbContext<CargoHubDbContext>(options => options.UseSqlite(connection))
+            .BuildServiceProvider();
+        await services.ApplyMigrationsAsync();
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        CargoHubDbContext context = scope.ServiceProvider.GetRequiredService<CargoHubDbContext>();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO \"Users\" (\"username\", \"display_name\", \"email\", \"api_key_hash\", \"is_active\", \"created_at\", \"updated_at\") " +
+            "VALUES ('p.pieters', 'Piet Pieters', NULL, 'hash', 1, '2024-01-01', '2024-01-01')");
+
+        await services.EncryptPersonalDataAsync();
+
+        Dictionary<string, string> row = ReadRow(context, "Users", 1);
+        AssertEncrypted(row["display_name"], "display_name");
+        Assert.AreEqual(string.Empty, row["email"]);
+        User user = await context.Users.AsNoTracking().SingleAsync();
+        Assert.AreEqual("Piet Pieters", user.DisplayName);
+        Assert.IsNull(user.Email);
+    }
+
+    [TestMethod]
     public void EqualValuesGetDifferentCiphertexts()
     {
         string first = PersonalDataCipher.Encrypt("same value");

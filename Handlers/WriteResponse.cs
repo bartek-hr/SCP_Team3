@@ -37,4 +37,28 @@ internal static class WriteResponse
             return Response.Conflict("The change conflicts with data that is already stored.");
         }
     }
+
+    // For logic methods that return the stored record, or null when it does not exist.
+    // The record becomes the response body, e.g. a created record with its new id.
+    public static Response<T> Save<T>(Func<T?> save, int statusCode)
+        where T : class
+    {
+        try
+        {
+            T? body = save();
+            return body is null ? Response<T>.NotFound() : Response<T>.Ok(body).WithStatus(statusCode);
+        }
+        catch (ArgumentException exception)
+        {
+            return Response<T>.BadRequest(exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Response<T>.Conflict(exception.Message);
+        }
+        catch (DbUpdateException)
+        {
+            return Response<T>.Conflict("The change conflicts with data that is already stored.");
+        }
+    }
 }
