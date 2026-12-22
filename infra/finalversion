@@ -58,7 +58,14 @@ init() {
   export FV_NGINX_CONF_DIR
 }
 
-with_lock() { ( flock -x 9; "$@" ) 9>"$LOCK_FILE"; }
+with_lock() {
+  exec 9>"$LOCK_FILE"
+  flock -x 9
+  "$@"
+  local rc=$?
+  exec 9>&-
+  return "$rc"
+}
 bootstrap() {
   init
   docker compose -f "$COMPOSE_FILE" up -d nginx
@@ -189,16 +196,16 @@ wait_healthy() {
     if [[ $health == healthy ]] || [[ -z $health && $status == running ]]; then
       return 0
     fi
-    if [[ $status == exited || $status == dead ]]; then
-      docker logs --tail 40 "$container" >&2 || true
+    if [[ $status == exited || $status == dead || $status == restarting ]]; then
+      docker logs --tail 80 "$container" >&2 || true
       return 1
     fi
     if [[ $health == unhealthy ]]; then
       # A crashed .NET startup is reported unhealthy right away; a slow migration
       # (Kestrel not yet bound) is also unhealthy but must keep being waited for.
-      logs=$(docker logs --tail 80 "$container" 2>&1 || true)
+      logs=$(docker logs --tail 500 "$container" 2>&1 || true)
       if grep -q 'Unhandled exception' <<<"$logs"; then
-        docker logs --tail 40 "$container" >&2 || true
+        docker logs --tail 80 "$container" >&2 || true
         return 1
       fi
     fi
@@ -212,9 +219,10 @@ wait_healthy() {
   return 1
 }
 
-# State for rollback_deploy. run_deploy executes inside the with_lock subshell, so
-# the signal trap and rollback share these globals; they are always initialised
-# before the trap is registered, which keeps `set -u` happy.
+# State for rollback_deploy. with_lock runs in the main shell so signal and EXIT
+# traps fire in the process directly receiving INT/TERM and share these globals.
+_deploy_active=false
+_deploy_committed=false
 _deploy_container=""
 _deploy_old_container=""
 _deploy_existing=""
@@ -226,11 +234,16 @@ _deploy_config_written=false
 rollback_deploy() {
   # Ignore further signals so cleanup cannot be interrupted half-way.
   trap '' INT TERM
+  _deploy_active=false
   if [[ -n $_deploy_backup && -f $_deploy_backup ]]; then
-    mv "$_deploy_backup" "$_deploy_existing"
-    nginx_reload >/dev/null 2>&1 || true
+    if mv "$_deploy_backup" "$_deploy_existing"; then
+      nginx_reload >/dev/null 2>&1 || true
+    else
+      printf 'finalversion: warning: failed to restore %s from %s\n' "$_deploy_existing" "$_deploy_backup" >&2
+    fi
+    _deploy_backup=""
   elif [[ $_deploy_config_written == true && -n $_deploy_existing ]]; then
-    rm -f "$_deploy_existing"
+    rm -f "$_deploy_existing" || true
     nginx_reload >/dev/null 2>&1 || true
   fi
   _deploy_config_written=false
@@ -243,6 +256,14 @@ rollback_deploy() {
     docker start "$_deploy_old_container" >/dev/null 2>&1 || true
   fi
   _deploy_old_was_running=false
+}
+
+rollback_on_exit() {
+  local rc=$?
+  if [[ $_deploy_active == true && $_deploy_committed == false ]]; then
+    rollback_deploy
+  fi
+  return "$rc"
 }
 
 run_deploy() {
@@ -260,12 +281,15 @@ run_deploy() {
   old_container=${old[0]:-}; old_image=${old[1]:-}
   local existing="$FV_NGINX_CONF_DIR/$key.conf" backup="$FV_NGINX_CONF_DIR/.$key.conf.previous"
 
+  _deploy_active=false
+  _deploy_committed=false
   _deploy_container=$container
   _deploy_old_container=$old_container
   _deploy_existing=$existing
-  _deploy_backup=$backup
+  _deploy_backup=""
   _deploy_old_was_running=false
   _deploy_config_written=false
+  rm -f "$backup"
 
   docker network inspect "$network" >/dev/null 2>&1 || \
     docker network create --internal --opt com.docker.network.bridge.gateway_mode_ipv4=isolated "$network" >/dev/null
@@ -274,8 +298,11 @@ run_deploy() {
   docker rm -f "$container" >/dev/null 2>&1 || true
 
   # Stop the old container first so two instances never share the data volume.
-  # Any failure or termination from here on restores it.
-  trap 'rollback_deploy; exit 143' INT TERM
+  # Any failure or termination from here until state_put succeeds restores it.
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'rollback_on_exit' EXIT
+  _deploy_active=true
   if [[ -n $old_container && $(docker inspect --format '{{.State.Status}}' "$old_container" 2>/dev/null || true) == running ]]; then
     _deploy_old_was_running=true
     docker stop --time 30 "$old_container" >/dev/null
@@ -297,16 +324,22 @@ run_deploy() {
     fail "replacement did not become healthy; previous deployment was restored"
   fi
 
-  [[ -f $existing ]] && cp "$existing" "$backup" || rm -f "$backup"
+  if [[ -f $existing ]]; then
+    cp "$existing" "$backup"
+    _deploy_backup=$backup
+  fi
   render_config "$key" "$kind" "$host" "$container"
   _deploy_config_written=true
   if ! nginx_reload; then
     rollback_deploy
     fail "nginx rejected the replacement configuration; previous deployment was restored"
   fi
-  rm -f "$backup"
   state_put "$key" "$kind" "$host" "$container" "$image"
-  trap - INT TERM
+  _deploy_committed=true
+  _deploy_active=false
+  trap - INT TERM EXIT
+  rm -f "$backup"
+  _deploy_backup=""
   _deploy_container=""
 
   if [[ -n $old_container && $old_container != "$container" ]]; then
