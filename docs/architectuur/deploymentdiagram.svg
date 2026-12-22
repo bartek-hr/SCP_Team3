@@ -38,7 +38,7 @@
   <rect x="0" y="64" width="1440" height="3" fill="#14b8a6"/>
   <text x="28" y="31" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="20" font-weight="700" fill="#f8fafc">Deploymentdiagram — CargoHUB op Raspberry Pi (Docker)</text>
   <text x="28" y="51" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">Geïsoleerde Docker-netwerken, fv-nginx reverse proxy, lifecycle-controller, app.env secrets en Cloudflare Tunnel</text>
-  <text x="1412" y="39" text-anchor="end" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="11" fill="#5eead4">dev @ 933b873 · issue #100</text>
+  <text x="1412" y="39" text-anchor="end" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="11" fill="#5eead4">dev @ 3209e93 · issue #100</text>
   <rect x="28" y="86" width="1384" height="118" rx="12" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="7 4"/>
   <text x="42" y="106" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.4" fill="#334155">EXTERN (INTERNET &amp; GITHUB)</text>
   <g filter="url(#shadow)">
@@ -169,7 +169,7 @@
     <text x="994" y="720" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">Volume: fv-pr-&lt;n&gt;-data  →  /app/data/data.sqlite</text>
   </g>
   <rect x="48" y="768" width="1344" height="36" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
-  <text x="64" y="790" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11" fill="#78350f">Noot PR #108 (nog NIET op dev @ 933b873): strengere CORS-configuratie (huidig: AllowAnyOrigin() in Program.cs) en aanvullende security-headers zijn apart in review en hier bewust niet als live getekend.</text>
+  <text x="64" y="790" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11" fill="#78350f">HTTP-beveiliging (PR #108, live op dev @ 3209e93): CORS-allowlist via Cors:AllowedOrigins (leeg in prod, weigert *) en security-headers/CSP via UseHttpSecurity().</text>
   <path d="M 358 151 L 418 151" fill="none" stroke="#0369a1" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
   <rect x="368" y="133" width="40" height="15" rx="3" fill="#f8fafc" opacity="0.95"/>
   <text x="388" y="144" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10" font-weight="600" fill="#0369a1">HTTPS</text>

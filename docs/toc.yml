@@ -16,5 +16,16 @@
   href: http-beveiliging.md
 - name: Gebruikers en rollen (V2)
   href: gebruikersbeheer.md
+- name: Architectuurdiagrammen (UML & ERD)
+  href: architectuur/README.md
+  items:
+    - name: Contextdiagram
+      href: architectuur/contextdiagram.md
+    - name: ERD (datamodel V1 + V2)
+      href: architectuur/erd.md
+    - name: Deploymentdiagram
+      href: architectuur/deploymentdiagram.md
+    - name: Flowchart & State diagrams
+      href: architectuur/procesdiagrammen.md
 - name: Legacy Python API
   href: legacy-python/api/models/clients.md

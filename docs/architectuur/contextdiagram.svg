@@ -38,7 +38,7 @@
   <rect x="0" y="64" width="1360" height="3" fill="#14b8a6"/>
   <text x="28" y="31" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="20" font-weight="700" fill="#f8fafc">Contextdiagram — CargoHUB C# API</text>
   <text x="28" y="51" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">Externe clients, proxy/tunnel-laag, .NET 10 Web API, host-automatisering en legacy referentiegrens</text>
-  <text x="1332" y="39" text-anchor="end" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="11" fill="#5eead4">dev @ 933b873 · issue #100</text>
+  <text x="1332" y="39" text-anchor="end" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="11" fill="#5eead4">dev @ 3209e93 · issue #100</text>
   <rect x="28" y="92" width="310" height="560" rx="12" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="7 4"/>
   <text x="42" y="112" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.4" fill="#334155">EXTERNE CLIENTS &amp; ACTORS</text>
   <g filter="url(#shadow)">

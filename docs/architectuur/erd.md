@@ -1,6 +1,6 @@
 # ERD — Actueel C# / EF Core datamodel
 
-Dit ERD is rechtstreeks geverifieerd tegen [`Datasource/CargoHubDbContext.cs`](../../Datasource/CargoHubDbContext.cs), de modellen in `Models/` en [`Migrations/CargoHubDbContextModelSnapshot.cs`](../../Migrations/CargoHubDbContextModelSnapshot.cs) (EF Core `10.0.15`, SQLite, **21 tabellen** op `dev` @ `933b873`).
+Dit ERD is rechtstreeks geverifieerd tegen [`Datasource/CargoHubDbContext.cs`](../../Datasource/CargoHubDbContext.cs), de modellen in `Models/` en [`Migrations/CargoHubDbContextModelSnapshot.cs`](../../Migrations/CargoHubDbContextModelSnapshot.cs) (EF Core `10.0.15`, SQLite, **21 tabellen** op `dev` @ `3209e93`).
 
 ![ERD CargoHUB C# datamodel](erd.svg)
 

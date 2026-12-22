@@ -72,4 +72,4 @@ flowchart TB
 - **Preview wake-pad:** bij een slapende `pr-<n>`-container stuurt `fv-nginx` een interne `auth_request /_lifecycle/wake` naar `lifecycle-controller.py` (`127.0.0.1:9081`, header `X-Finalversion-Host`). De controller start de container onder `lifecycle.lock` en wacht max. `45s` (`FV_START_TIMEOUT`) op `/health/ready`; duurt dat langer, dan volgt `503` met `Retry-After: 5` en `Cache-Control: no-store`.
 - **Healthcheck & rollback-veiligheid:** de oude container en nginx-configuratie blijven ongewijzigd totdat de nieuwe container `healthy` is (`/health/ready`, interval `10s`, retries `6`, start-period `20s`) en `nginx -t` slaagt.
 
-> **Opmerking over PR #108 (nog niet op `dev`):** aanscherping van CORS (nu nog `AllowAnyOrigin()` in `Program.cs`) en aanvullende security-headers (in app/nginx) maken deel uit van **PR #108** en zijn op `dev` (`933b873`) nog **niet** gemerged.
+> **HTTP-beveiliging (PR #108, gemerged op `dev @ 3209e93`):** CORS (allowlist via `Cors:AllowedOrigins`, leeg in productie, weigert `*`) en security-headers/CSP worden centraal toegepast via `AddHttpSecurity()` / `UseHttpSecurity()` in `Security/HttpSecurityExtensions.cs`.

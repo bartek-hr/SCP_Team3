@@ -1,6 +1,6 @@
 # Architectuurdiagrammen CargoHUB (C# API)
 
-Deze map bevat de actuele architectuur-, data- en procesdiagrammen van de nieuwe C#-implementatie van CargoHUB (**issue #100**), opgesteld op basis van branch `dev` (`933b873`, inclusief gebruikers- en rollenbeheer V2 uit PR #109).
+Deze map bevat de actuele architectuur-, data- en procesdiagrammen van de nieuwe C#-implementatie van CargoHUB (**issue #100**), opgesteld op basis van branch `dev` (`3209e93`, inclusief gebruikers- en rollenbeheer V2 uit PR #109 en CORS/security headers uit PR #108).
 
 Alle diagrammen zijn direct herbruikbaar voor **Technisch Rapport #101 (Concept W15)**. Elke pagina bevat een leesbaar **Mermaid-diagram** (rendert in GitHub en DocFX) én een bijbehorend losstaand **SVG-bestand** in deze map voor opname in rapporten of presentaties.
 
@@ -15,6 +15,6 @@ Alle diagrammen zijn direct herbruikbaar voor **Technisch Rapport #101 (Concept 
 
 ## Uitgangspunten en geverifieerde afwijkingen
 
-- **Actuele staat op `dev`:** de diagrammen tonen uitsluitend code en schema's die op `dev` (`933b873`) aanwezig zijn. Nog niet gemerged werk (zoals strengere CORS- en security-headers in PR #108, of V2-rolafdwinging op V2-data-endpoints in #87) wordt expliciet als *gepland / nog niet op `dev`* gemarkeerd.
+- **Actuele staat op `dev`:** de diagrammen tonen uitsluitend code en schema's die op `dev` (`3209e93`) aanwezig zijn (inclusief PR #109 en PR #108). Nog niet gemerged werk (zoals V2-rolafdwinging op V2-data-endpoints in #87 of de smoke-test in #98) wordt expliciet als *gepland / nog niet op `dev`* gemarkeerd.
 - **Taal:** consistent Nederlands voor toelichting, titels en labels; technische identifiers (tabel-, kolom-, bestand-, container- en env-namen) blijven exact zoals in de code.
 - **Legacy-grens:** `legacy/` (de oorspronkelijke Python-API en JSON-datasets) maakt geen deel uit van de actieve runtime en wordt uitsluitend gebruikt als referentie en voor initiële datamigraties.

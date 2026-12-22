@@ -1,6 +1,6 @@
 # Flowchart en State diagrams — Kernprocessen
 
-Deze pagina documenteert twee kernviews op basis van `Program.cs`, `Framework/`, `Security/`, `Handlers/`, `Logics/`, `Access/` en `Models/TransferStatus.cs` (branch `dev` @ `933b873`):
+Deze pagina documenteert twee kernviews op basis van `Program.cs`, `Framework/`, `Security/`, `Handlers/`, `Logics/`, `Access/` en `Models/TransferStatus.cs` (branch `dev` @ `3209e93`):
 
 1. **Flowchart**: volledige HTTP request-lifecycle, inclusief V1/V2-autorisatie, validatie, foutafhandeling (RFC 9457) en voorraadbijwerking.
 2. **State diagrams**: werkelijke statuslifecycles van `Transfer`, `Order` en `Shipment`, met expliciet onderscheid tussen code-afgedwongen enum-statussen en vrije tekstvelden.
@@ -15,7 +15,7 @@ Deze pagina documenteert twee kernviews op basis van `Program.cs`, `Framework/`,
 flowchart TD
     REQ(["Inkomend HTTP-request<br/>(via Cloudflare → fv-nginx)"])
     HDR["UseForwardedHeaders()<br/>(X-Forwarded-For / Proto)"]
-    CORS["UseCors()<br/>(preflight OPTIONS vóór auth)"]
+    CORS["UseHttpSecurity()<br/>(ForwardedHeaders, headers/CSP, CORS)"]
     STATIC{"Is pad /api/v* ?<br/>(ApiKeyAuthorization.IsApiRequest)"}
     DOCS["Openbare route:<br/>/swagger, /scalar, /openapi/v1.json,<br/>/docs, /api, /health/ready"]
 

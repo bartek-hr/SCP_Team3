@@ -38,11 +38,11 @@
   <rect x="0" y="64" width="1340" height="3" fill="#14b8a6"/>
   <text x="28" y="31" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="20" font-weight="700" fill="#f8fafc">Flowchart — API Request Lifecycle &amp; Verwerking</text>
   <text x="28" y="51" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">Van inkomend HTTP-request tot EF Core SaveChanges, inclusief V1/V2-autorisatie, validatie en RFC 9457 foutafhandeling</text>
-  <text x="1312" y="39" text-anchor="end" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="11" fill="#5eead4">dev @ 933b873 · issue #100</text>
+  <text x="1312" y="39" text-anchor="end" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="11" fill="#5eead4">dev @ 3209e93 · issue #100</text>
   <g filter="url(#shadow)"><rect x="270" y="92" width="300" height="46" rx="23" fill="#101e35" stroke="#101e35" stroke-width="1.5"/><text x="420" y="112" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffff">HTTP-request ontvangen</text><text x="420" y="127" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10" fill="#cbd5e1">via Cloudflare Tunnel → fv-nginx (:8080)</text></g>
   <g filter="url(#shadow)">
     <rect x="260" y="162" width="320" height="44" rx="8" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5"/>
-    <text x="420" y="180" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0c4a6e">UseForwardedHeaders() → UseCors()</text>
+    <text x="420" y="180" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0c4a6e">UseHttpSecurity() (Headers + CORS)</text>
     <text x="420" y="196" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="9.8" fill="#475569">Preflight OPTIONS wordt beantwoord vóór API-key check</text>
   </g>
   <g filter="url(#shadow)">
@@ -120,7 +120,7 @@
   <g filter="url(#shadow)">
     <rect x="980" y="96" width="330" height="240" rx="8" fill="#ffffff" stroke="#101e35" stroke-width="1.4"/>
     <path d="M 980 104 Q 980 96 988 96 L 1302 96 Q 1310 96 1310 104 L 1310 124 L 980 124 Z" fill="#101e35"/>
-    <text x="992" y="115" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Belangrijke details (dev @ 933b873)</text>
+    <text x="992" y="115" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">Belangrijke details (dev @ 3209e93)</text>
     <text x="992" y="142" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.1" fill="#334155">• Resource-mapping in ApiKeyAuthorization:</text>
     <text x="992" y="158" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.1" fill="#334155">  orderitems → orders</text>
     <text x="992" y="174" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.1" fill="#334155">  shipmentitems → shipments</text>

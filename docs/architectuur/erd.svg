@@ -38,7 +38,7 @@
   <rect x="0" y="64" width="1660" height="3" fill="#14b8a6"/>
   <text x="28" y="31" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="20" font-weight="700" fill="#f8fafc">ERD — CargoHUB Actueel Datamodel (EF Core 10 / SQLite)</text>
   <text x="28" y="51" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">Alle 21 tabellen uit Migrations/CargoHubDbContextModelSnapshot.cs — inclusief V2 Users/Roles, ApiKeys, original_reference en PersonalDataCipher</text>
-  <text x="1632" y="39" text-anchor="end" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="11" fill="#5eead4">dev @ 933b873 · issue #100</text>
+  <text x="1632" y="39" text-anchor="end" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="11" fill="#5eead4">dev @ 3209e93 · issue #100</text>
   <rect x="28" y="80" width="1604" height="38" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
   <text x="46" y="103" font-family="'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#b45309">PK</text>
   <text x="76" y="103" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#334155">Primaire sleutel (composiet bij Inventories &amp; UserRoles)</text>
