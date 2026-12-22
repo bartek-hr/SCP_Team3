@@ -58,7 +58,7 @@ public static class PersonalDataEncryptionExtensions
     private static async Task<int> EncryptTableAsync(
         DbConnection connection, DbTransaction transaction, string table, string[] columns)
     {
-        var rows = new List<(long Id, string[] Values)>();
+        var rows = new List<(long Id, string?[] Values)>();
         await using (DbCommand select = connection.CreateCommand())
         {
             select.Transaction = transaction;
@@ -68,11 +68,14 @@ public static class PersonalDataEncryptionExtensions
             await using DbDataReader reader = await select.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
-                rows.Add((reader.GetInt64(0), columns.Select((_, index) => reader.GetString(index + 1)).ToArray()));
+                // Optional columns (like a user's email) may be NULL; NULL holds no personal data.
+                rows.Add((reader.GetInt64(0), columns
+                    .Select((_, index) => reader.IsDBNull(index + 1) ? null : reader.GetString(index + 1))
+                    .ToArray()));
             }
         }
 
-        foreach ((long id, string[] values) in rows)
+        foreach ((long id, string?[] values) in rows)
         {
             await using DbCommand update = connection.CreateCommand();
             update.Transaction = transaction;
@@ -82,9 +85,12 @@ public static class PersonalDataEncryptionExtensions
             {
                 DbParameter parameter = update.CreateParameter();
                 parameter.ParameterName = $"@p{index}";
-                parameter.Value = PersonalDataCipher.IsEncrypted(values[index])
-                    ? values[index]
-                    : PersonalDataCipher.Encrypt(values[index]);
+                parameter.Value = values[index] switch
+                {
+                    null => DBNull.Value,
+                    string value when PersonalDataCipher.IsEncrypted(value) => value,
+                    string value => PersonalDataCipher.Encrypt(value),
+                };
                 update.Parameters.Add(parameter);
             }
 

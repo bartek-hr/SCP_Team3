@@ -12,5 +12,7 @@
   href: ordernummers.md
 - name: Database-indexen en query-optimalisatie
   href: performance-indexen.md
+- name: Gebruikers en rollen (V2)
+  href: gebruikersbeheer.md
 - name: Legacy Python API
   href: legacy-python/api/models/clients.md

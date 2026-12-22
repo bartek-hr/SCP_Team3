@@ -69,27 +69,31 @@ public abstract class Response : IResult
             _detail = detail;
         }
 
-        protected override Task WriteBodyAsync(HttpContext ctx)
+        protected override Task WriteBodyAsync(HttpContext ctx) => WriteProblemAsync(ctx, StatusCode, _detail);
+    }
+
+    protected static Task WriteProblemAsync(HttpContext ctx, int status, string detail)
+    {
+        var problem = new ProblemDetails
         {
-            var problem = new ProblemDetails
-            {
-                Title = ReasonPhrases.GetReasonPhrase(StatusCode),
-                Status = StatusCode,
-                Detail = _detail,
-            };
-            return ctx.Response.WriteAsJsonAsync(problem, options: null, "application/problem+json", ctx.RequestAborted);
-        }
+            Title = ReasonPhrases.GetReasonPhrase(status),
+            Status = status,
+            Detail = detail,
+        };
+        return ctx.Response.WriteAsJsonAsync(problem, options: null, "application/problem+json", ctx.RequestAborted);
     }
 }
 
 public sealed class Response<T> : Response
 {
     private readonly T? _body;
+    private readonly string? _problemDetail;
 
-    private Response(T? body, int status)
+    private Response(T? body, int status, string? problemDetail = null)
     {
         _body = body;
         StatusCode = status;
+        _problemDetail = problemDetail;
     }
 
     public T? Body => _body;
@@ -99,6 +103,12 @@ public sealed class Response<T> : Response
     public static new Response<T> Created(T body)  => new(body, StatusCodes.Status201Created);
     public static new Response<T> Accepted(T body) => new(body, StatusCodes.Status202Accepted);
     public static new Response<T> NotFound()       => new(default, StatusCodes.Status404NotFound);
+
+    // A route that returns a body on success can still explain an error, so OpenAPI keeps the
+    // success schema of the route.
+    public static new Response<T> Problem(int code, string detail) => new(default, code, detail);
+    public static new Response<T> BadRequest(string detail)       => Problem(StatusCodes.Status400BadRequest, detail);
+    public static new Response<T> Conflict(string detail)         => Problem(StatusCodes.Status409Conflict, detail);
 
     public new Response<T> Header(string name, string value)
     {
@@ -115,8 +125,13 @@ public sealed class Response<T> : Response
     public Response<T> CacheFor(TimeSpan ttl) =>
         Header("Cache-Control", $"max-age={(int)ttl.TotalSeconds}");
 
-    protected override Task WriteBodyAsync(HttpContext ctx) =>
-        _body is null
+    protected override Task WriteBodyAsync(HttpContext ctx)
+    {
+        if (_problemDetail is not null)
+            return WriteProblemAsync(ctx, StatusCode, _problemDetail);
+
+        return _body is null
             ? Task.CompletedTask
             : ctx.Response.WriteAsJsonAsync(_body, ctx.RequestAborted);
+    }
 }
