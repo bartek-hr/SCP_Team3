@@ -40,7 +40,8 @@ public static class RouteDiscovery
                         GetVersionedTemplate(route),
                         [route.Verb],
                         (Delegate)(Func<HttpContext, Task>)(context =>
-                            InvokeRouteAsync(context, handlerType, method, routeMiddlewares)));
+                            InvokeRouteAsync(context, handlerType, method, routeMiddlewares)))
+                        .WithGroupName(GetDocumentName(route.Version));
 
                     endpoint.AddOpenApiOperationTransformer(
                         (operation, context, cancellationToken) => ConfigureOpenApiOperationAsync(
@@ -73,6 +74,8 @@ public static class RouteDiscovery
         handlerType
             .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
             .Where(method => method.GetCustomAttributes<RouteAttribute>(inherit: true).Any());
+
+    internal static string GetDocumentName(int version) => $"v{version}";
 
     private static string GetVersionedTemplate(RouteAttribute route)
     {
@@ -161,7 +164,7 @@ public static class RouteDiscovery
             .SelectMany(discoveredRoute => discoveredRoute.Method
                 .GetCustomAttributes<RouteAttribute>(inherit: true)
                 .Select(route => new DiscoveredOperation(discoveredRoute, route)))
-            .GroupBy(operation => operation.Route.Describe.OperationId!, StringComparer.Ordinal)
+            .GroupBy(operation => (operation.Attribute.Version, OperationId: operation.Route.Describe.OperationId!))
             .FirstOrDefault(group => group.Count() > 1);
 
         if (duplicate is null)
@@ -170,7 +173,7 @@ public static class RouteDiscovery
         var methods = string.Join(", ", duplicate.Select(operation =>
             $"{operation.Route.Method.DeclaringType?.FullName}.{operation.Route.Method.Name}"));
         throw new InvalidOperationException(
-            $"OpenAPI operation ID '{duplicate.Key}' is declared by multiple routes: {methods}.");
+            $"OpenAPI operation ID '{duplicate.Key.OperationId}' is declared by multiple v{duplicate.Key.Version} routes: {methods}.");
     }
 
     private static void ValidateRequestSignature(MethodInfo method)
@@ -219,6 +222,10 @@ public static class RouteDiscovery
         operation.Responses?.Clear();
 
         var requestType = GetRequestBodyType(method);
+        OpenApiSchema? problemSchema = null;
+        if (requestType is not null || describe.CanConflict)
+            problemSchema = await context.GetOrCreateSchemaAsync(typeof(ProblemDetails), null, cancellationToken);
+
         if (requestType is not null)
         {
             var schema = await context.GetOrCreateSchemaAsync(requestType, null, cancellationToken);
@@ -230,9 +237,8 @@ public static class RouteDiscovery
                     ["application/json"] = new OpenApiMediaType { Schema = schema },
                 },
             };
-            var problemSchema = await context.GetOrCreateSchemaAsync(typeof(ProblemDetails), null, cancellationToken);
             AddProblemResponse(operation, StatusCodes.Status400BadRequest,
-                "Invalid request body. The detail names the field that is wrong.", problemSchema);
+                "Invalid request body. The detail names the field that is wrong.", problemSchema!);
         }
 
         var responseType = GetResponseBodyType(method);
@@ -246,12 +252,16 @@ public static class RouteDiscovery
             AddJsonResponse(operation, describe.SuccessStatus, "Success.", schema);
         }
 
-        if (middlewares.Any(middleware => string.Equals(middleware.Attribute.Name, "Auth", StringComparison.Ordinal)))
-            AddStatusResponse(operation, StatusCodes.Status401Unauthorized, "Unauthorized.");
-
+        // ApiKeyAuthorization guards every /api/v* route globally, so every discovered endpoint can return 401.
+        AddStatusResponse(operation, StatusCodes.Status401Unauthorized, "Unauthorized.");
         AddStatusResponse(operation, StatusCodes.Status403Forbidden, "Forbidden.");
         AddStatusResponse(operation, StatusCodes.Status404NotFound, "Not found.");
         AddStatusResponse(operation, StatusCodes.Status405MethodNotAllowed, "Method not allowed.");
+        if (describe.CanConflict)
+        {
+            AddProblemResponse(operation, StatusCodes.Status409Conflict,
+                "Conflict with data that is already stored.", problemSchema!);
+        }
         AddStatusResponse(operation, StatusCodes.Status500InternalServerError, "Internal server error.");
     }
 

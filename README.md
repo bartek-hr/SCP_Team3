@@ -53,12 +53,13 @@ De applicatie draait op **http://localhost:5263**. Bij het starten worden de aan
 | :--- | :--- |
 | [Swagger UI](http://localhost:5263/swagger) | Endpoints bekijken en requests uitvoeren |
 | [Scalar](http://localhost:5263/scalar) | Alternatieve interactieve API-documentatie |
-| [OpenAPI JSON](http://localhost:5263/openapi/v1.json) | Machinespecificatie van de huidige API |
+| [OpenAPI JSON (V1)](http://localhost:5263/openapi/v1.json) | Machinespecificatie van de legacy-compatibele V1 API |
+| [OpenAPI JSON (V2)](http://localhost:5263/openapi/v2.json) | Machinespecificatie van de V2 API (gebruikers en rollen) |
 | [Readiness](http://localhost:5263/health/ready) | Controleren of de applicatie klaar is |
 
 ### Toegang met een API-key
 
-Alle routes onder `/api/v1` vragen een API-key in de header `API_KEY`, net als de legacy-API. Zonder geldige key volgt `401`; heeft de app geen recht op de resource en methode, dan volgt `403`. De apps en hun rechten staan in `legacy/data/user.json`. In Swagger UI en Scalar vul je de key in via **Authorize**.
+Alle routes onder `/api/v1` en `/api/v2` vragen een API-key in de header `API_KEY`. Zonder geldige key volgt `401`; heeft de app geen recht op de resource en methode, dan volgt `403`. De legacy-apps en hun rechten staan in `legacy/data/user.json`; voor `/api/v2/users` en `/api/v2/roles` is `CARGOHUB_ADMIN_API_KEY` nodig (zie [API-versiebeheer](docs/api-versiebeheer.md) en [Gebruikers en rollen](docs/gebruikersbeheer.md)). In Swagger UI en Scalar kies je bovenaan tussen **V1** en **V2** en vul je de key in via **Authorize**.
 
 ```bash
 curl -H "API_KEY: <key>" http://localhost:5263/api/v1/warehouses

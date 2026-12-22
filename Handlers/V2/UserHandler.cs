@@ -40,6 +40,7 @@ public sealed class UserHandler
     [Post("/users", version: 2)]
     [Describe("Creates a user with a personal API key.", Tags = ["Users"], OperationId = "createUser",
         SuccessStatus = StatusCodes.Status201Created,
+        CanConflict = true,
         Description = "The response holds the personal API key of the user in api_key. It is shown only this once: " +
                       "only its hash is stored. The username is stored lowercase; the same username gives 409.")]
     public Response<CreatedUserResponse> Add(Request<UserRequest> request)
@@ -57,7 +58,9 @@ public sealed class UserHandler
 
     [Put("/users/{id}", version: 2)]
     [Describe("Replaces a user and all of its roles.", Tags = ["Users"], OperationId = "updateUser",
-        Description = "The API key does not change. Without is_active the user keeps its current state.")]
+        CanConflict = true,
+        Description = "The API key does not change. Without is_active the user keeps its current state. " +
+                      "Returns 409 if the username is already taken.")]
     public Response<UserResponse> Update(Request<UserRequest> request)
     {
         if (!request.TryParam<int>("id", out int id) || id <= 0)

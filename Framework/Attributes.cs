@@ -52,4 +52,5 @@ public sealed class DescribeAttribute(string summary) : Attribute
     public string? OperationId { get; set; }
     public string[] Tags { get; set; } = [];
     public int SuccessStatus { get; set; } = 200;
+    public bool CanConflict { get; set; }
 }
